@@ -1,0 +1,5 @@
+# Só para o fine-tuning (precisa de GPU NVIDIA; no Windows use WSL2).
+# Instale o PyTorch com CUDA antes: https://pytorch.org/get-started/locally/
+unsloth
+datasets
+trl

@@ -1,1 +1,222 @@
-# ASTRA
+# ASTRA — sua IA local que aprende com a internet
+
+ASTRA roda **no seu computador**, com um modelo de linguagem aberto (via [Ollama](https://ollama.com)).
+Ela estuda sozinha os temas que você escolher na internet, guarda o que aprendeu numa memória
+de longo prazo, conversa com personalidade própria, percebe seu humor, usa ferramentas e
+lembra de você entre as conversas. Nada sai do seu PC, exceto as buscas na web.
+
+```
+ Internet ──► Coletor (busca + extração de texto) ──► Memória vetorial (Chroma)
+                                                            │
+ Você ──► Leitura de humor/intenção ──► ASTRA (modelo local no Ollama) ◄──┘
+                                          │   ▲
+                                          ▼   │
+                               Ferramentas (buscar, ler página, calcular,
+                               lembrar de você, arquivos, plugins...)
+```
+
+## O que ela faz
+
+| Recurso | Como funciona |
+|---|---|
+| **Aprende com a internet** | `aprender` pesquisa cada tema do `config.yaml`, baixa as páginas, extrai só o texto útil e guarda na memória. `auto` repete isso de tempos em tempos. |
+| **Memória de longo prazo (RAG)** | Cada resposta consulta a memória e cita as fontes como [1], [2]. |
+| **Personalidade** | Definida no `config.yaml`. Ela também pode **absorver** uma personalidade de um texto (`persona --absorver arquivo.txt`). |
+| **Lembra de você** | Anota fatos e preferências seus durante a conversa (e revisa a conversa a cada N mensagens). Fica em `data/persona.json`. |
+| **Lê o humor de quem pergunta** | Antes de responder, classifica humor (alegre, irritado, triste, ansioso, brincalhão...), intenção e complexidade, e ajusta o tom e o tamanho da resposta. |
+| **Raciocina passo a passo** | Em perguntas complexas liga o modo "pensar" do modelo (Qwen3 e outros suportam). `/pensar` no chat mostra o raciocínio. |
+| **Ferramentas (agente)** | Decide sozinha quando pesquisar na web, ler uma página, estudar um assunto, calcular, ver data/hora, ler/salvar arquivos, executar Python (desligado por padrão). |
+| **Plugins** | Qualquer `.py` em `plugins/` vira ferramenta nova. Veja `plugins/exemplo_cotacao.py`. |
+| **Fine-tuning (opcional)** | Gera perguntas/respostas do que aprendeu e treina um LoRA (Unsloth), que vira um modelo novo no Ollama. |
+
+## Seja realista: limites de uma IA local
+
+- **Não é um ChatGPT/Claude em casa.** Modelos que cabem num PC (4B a 30B parâmetros) são bem
+  bons, mas erram mais, raciocinam menos e seguem instruções pior que os grandes da nuvem.
+  Quanto mais VRAM, melhor o modelo que você consegue rodar.
+- **"Aprender da internet" aqui = ler e guardar na memória (RAG)**, não re-treinar o cérebro.
+  É o jeito mais eficaz e barato. O fine-tuning é opcional e serve mais para estilo/personalidade
+  do que para "decorar" fatos.
+- **Leitura de humor é uma estimativa** feita pelo próprio modelo a partir do texto. Ela erra,
+  principalmente com ironia.
+- **Não tem consciência nem sentimentos.** A personalidade é um conjunto de instruções e memórias.
+- **Ela pode aprender coisa errada** da internet. Escolha bem os temas, bloqueie sites ruins
+  em `dominios_bloqueados` e use `urls_fixas` para fontes confiáveis.
+- **Imagens, voz e geração de imagem** não estão neste protótipo (são os próximos passos naturais:
+  modelos de visão como `gemma3`/`qwen2.5vl`, Whisper para voz, Stable Diffusion para imagens).
+- **Respeite os sites**: a coleta obedece ao `robots.txt` e faz pausas entre páginas. Não use
+  para copiar conteúdo protegido.
+
+## Do que você precisa
+
+- Windows 10/11 ou Linux (macOS também funciona, mas não foi o foco).
+- Python 3.10 ou mais novo.
+- Pelo menos 8 GB de RAM (16 GB recomendado) e ~10 GB livres no disco.
+- GPU é opcional. Com NVIDIA fica muito mais rápido. AMD funciona pelo Ollama em muitos modelos.
+
+### Qual modelo usar (perfil)
+
+O `perfil: auto` detecta sua GPU NVIDIA e escolhe sozinho. Para escolher na mão, edite `config.yaml`:
+
+| perfil | VRAM | modelo | exemplos de placa |
+|---|---|---|---|
+| `cpu` | sem GPU | `qwen3:1.7b` | qualquer PC (lento) |
+| `4gb` | 4 GB | `qwen3:4b` | GTX 1650, RTX 3050 4GB |
+| `6gb` | 6 GB | `qwen3:4b` | RTX 2060, 3050 6GB |
+| `8gb` | 8 GB | `qwen3:8b` | RTX 3060 Ti, 3070, 4060 |
+| `12gb` | 12 GB | `qwen3:14b` | RTX 3060 12GB, 4070 |
+| `16gb` | 16 GB | `qwen3:14b` | RTX 4060 Ti 16GB, 4080 |
+| `24gb` | 24 GB+ | `qwen3:30b` | RTX 3090, 4090 |
+
+Quer outro modelo? Ponha em `modelo_chat`, por exemplo `llama3.1:8b`, `mistral:7b` ou `gemma3:12b`.
+Para usar ferramentas, prefira modelos com suporte a *tools* (Qwen3, Llama 3.1+, Mistral).
+
+## Instalação no Windows
+
+1. **Instale o Python 3.12**: <https://www.python.org/downloads/> (marque **"Add python.exe to PATH"**).
+2. **Instale o Ollama**: <https://ollama.com/download/windows> e abra o app (ícone perto do relógio).
+3. Baixe/descompacte a pasta `astra` onde quiser, por exemplo `C:\astra`.
+4. Abra o **PowerShell** nessa pasta (Shift + botão direito > "Abrir janela do PowerShell aqui") e rode:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\instalar_windows.ps1
+   ```
+
+   O script cria o ambiente virtual, instala as dependências, mostra o diagnóstico da sua GPU
+   e baixa os modelos certos.
+
+5. Use:
+
+   ```powershell
+   .\astra.bat aprender
+   .\astra.bat chat
+   ```
+
+<details><summary>Instalação manual (se o script der problema)</summary>
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+python -m astra doctor
+python -m astra instalar
+```
+</details>
+
+## Instalação no Linux
+
+```bash
+cd astra
+bash scripts/instalar_linux.sh
+```
+
+O script instala o Ollama (se faltar), cria o `.venv`, instala tudo e baixa os modelos. Depois:
+
+```bash
+./astra.sh aprender
+./astra.sh chat
+```
+
+<details><summary>Instalação manual</summary>
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh     # instala o Ollama
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m astra doctor
+python -m astra instalar
+```
+</details>
+
+## Como usar
+
+> No Windows troque `./astra.sh` por `.\astra.bat`. Com o `.venv` ativado, `python -m astra` também funciona.
+
+```bash
+./astra.sh doctor                         # checa GPU, Ollama e modelos
+./astra.sh aprender                       # estuda todos os temas do config.yaml
+./astra.sh aprender -t "energia solar"    # estuda um tema específico
+./astra.sh auto                           # fica aprendendo a cada 6 h (deixe a janela aberta)
+./astra.sh ensinar minhas_notas/          # ensina seus arquivos .txt/.md
+./astra.sh chat                           # conversa
+./astra.sh perguntar "o que é um buraco negro?"
+./astra.sh stats                          # o que ela já sabe
+./astra.sh persona --absorver exemplos/personalidade_exemplo.txt
+./astra.sh persona --resetar
+```
+
+Dentro do chat: `/lembrar <fato>`, `/esquecer <palavra>`, `/aprender <tema>`, `/persona`,
+`/memoria`, `/pensar`, `/nova`, `/sair`.
+
+### Personalizar
+
+Tudo fica no `config.yaml`: nome, personalidade, temas, sites bloqueados, intervalo de aprendizado,
+ferramentas desligadas, se ela pode executar código, etc.
+
+### Criar uma ferramenta nova
+
+Crie `plugins/clima.py`:
+
+```python
+from astra.ferramentas import ferramenta
+
+@ferramenta("Diz a previsão do tempo de uma cidade.", cidade="Nome da cidade")
+def clima(ctx, cidade: str) -> str:
+    ...  # chame uma API e retorne um texto
+    return "Ensolarado, 28 °C"
+```
+
+Na próxima vez que abrir o chat, a ASTRA já sabe usar. `ctx` dá acesso a `ctx.memoria`,
+`ctx.persona`, `ctx.coletor`, `ctx.cfg` e `ctx.pasta_trabalho`.
+
+## Fine-tuning (opcional, avançado)
+
+Isso "grava" o estilo e parte do conhecimento nos pesos do modelo. Precisa de **GPU NVIDIA
+(6 GB+)** e Linux. No Windows, use o **WSL2** (`wsl --install` no PowerShell como administrador,
+depois siga a instalação Linux dentro do Ubuntu).
+
+```bash
+./astra.sh dataset          # a ASTRA cria perguntas/respostas do que aprendeu (data/finetune/dataset.jsonl)
+pip install torch --index-url https://download.pytorch.org/whl/cu124   # PyTorch com CUDA
+pip install -r requirements-finetune.txt
+./astra.sh finetune         # treina o LoRA, exporta GGUF e registra "astra-ft" no Ollama
+```
+
+Depois ponha `modelo_chat: "astra-ft"` no `config.yaml`. O modelo base de cada perfil está na
+tabela do `doctor`. Revise o dataset antes de treinar: lixo entra, lixo sai.
+
+## Onde ficam as coisas
+
+```
+config.yaml           configuração
+astra/                código
+  agente.py           o "cérebro": junta persona, humor, memória e ferramentas
+  coletor.py          busca na web (DuckDuckGo via ddgs) e extração (trafilatura)
+  memoria.py          banco vetorial Chroma
+  persona.py          personalidade e memória sobre o usuário
+  humor.py            leitura de humor/intenção
+  ferramentas.py      ferramentas e sistema de plugins
+  dataset.py, finetune.py
+plugins/              suas ferramentas extras
+data/                 tudo que ela aprende (apague para "zerar" a ASTRA)
+  memoria/            vetores
+  bruto/              páginas baixadas (jsonl por dia)
+  persona.json        personalidade e fatos sobre você
+  conversas/          histórico das conversas
+workspace/            única pasta onde ela pode ler/escrever arquivos
+```
+
+## Problemas comuns
+
+- **"Não consegui falar com o Ollama"**: abra o app Ollama (Windows) ou rode `ollama serve` (Linux).
+- **Muito lenta**: use um perfil menor, ou desligue `analisar_humor` (economiza uma chamada por mensagem).
+- **Fica sem memória de vídeo**: diminua `contexto_tokens` ou use um perfil menor.
+- **A busca falha às vezes**: o buscador limita muitas buscas seguidas; aumente `pausa_entre_requisicoes`
+  ou rode de novo mais tarde.
+- **Rodar os testes**: `pip install pytest && python -m pytest`.
+
+## Próximos passos sugeridos
+
+Interface web (Open WebUI ou Gradio), voz (Whisper + TTS), visão (modelos multimodais),
+agendador do sistema (Agendador de Tarefas do Windows / cron) para o modo `auto`, e
+avaliação automática da qualidade das respostas.

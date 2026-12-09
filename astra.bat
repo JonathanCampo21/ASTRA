@@ -1,0 +1,3 @@
+@echo off
+REM Atalho no Windows: astra.bat chat / astra.bat aprender / ...
+"%~dp0.venv\Scripts\python.exe" -m astra %*
