@@ -86,6 +86,25 @@ memoria:
   trechos_por_pergunta: 5
   distancia_maxima: 0.65          # trechos menos parecidos que isso são ignorados
 
+# --- Acervo: seus documentos (o "servidor local de informações") ---
+# Coloque PDFs, Word (.docx), CSV, TXT, Markdown, HTML, JSON ou código nesta pasta
+# (ou envie pela interface visual). A ASTRA lê tudo e consulta quando precisar.
+# Pode ser qualquer pasta, inclusive outro disco ou uma pasta compartilhada da rede:
+#   pasta: "D:/Documentos/ASTRA"      ou      pasta: "//NAS/documentos"
+acervo:
+  pasta: acervo
+  sincronizar_ao_iniciar: true    # relê a pasta sempre que o servidor abre
+  trechos_por_pergunta: 4
+  distancia_maxima: 0.6
+  tamanho_max_mb: 30
+
+# --- Interface visual (python -m astra servidor) ---------------
+servidor:
+  host: 127.0.0.1                 # 0.0.0.0 = acessível por outros aparelhos da rede (exige senha)
+  porta: 8800
+  senha: ""                       # obrigatória se abrir para a rede
+  abrir_navegador: true
+
 # --- Fine-tuning (opcional, avançado) --------------------------
 finetune:
   pares_por_trecho: 2

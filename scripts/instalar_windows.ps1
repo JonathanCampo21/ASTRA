@@ -33,5 +33,6 @@ if ($r -notmatch "^[Nn]") { & .\.venv\Scripts\python.exe -m astra instalar }
 
 Write-Host ""
 Write-Host "Pronto! Para usar:" -ForegroundColor Green
+Write-Host "  Dois cliques em 'Abrir ASTRA.bat'   (interface visual no navegador)"
 Write-Host "  .\astra.bat aprender     (estuda os temas do config.yaml)"
 Write-Host "  .\astra.bat chat         (conversa)"

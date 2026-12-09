@@ -3,7 +3,11 @@
 ASTRA roda **no seu computador**, com um modelo de linguagem aberto (via [Ollama](https://ollama.com)).
 Ela estuda sozinha os temas que você escolher na internet, guarda o que aprendeu numa memória
 de longo prazo, conversa com personalidade própria, percebe seu humor, usa ferramentas e
-lembra de você entre as conversas. Nada sai do seu PC, exceto as buscas na web.
+lembra de você entre as conversas. Tem uma **interface visual** no navegador e um **acervo**:
+uma pasta com os seus documentos que ela consulta sempre que precisa.
+Nada sai do seu PC, exceto as buscas na web.
+
+![Interface da ASTRA](docs/interface.png)
 
 ```
  Internet ──► Coletor (busca + extração de texto) ──► Memória vetorial (Chroma)
@@ -19,6 +23,8 @@ lembra de você entre as conversas. Nada sai do seu PC, exceto as buscas na web.
 
 | Recurso | Como funciona |
 |---|---|
+| **Interface visual** | `servidor` abre a ASTRA no navegador: um orbe animado que muda de cor com o seu humor e reage quando ela pensa, usa ferramentas e fala. Mostra fontes, raciocínio e pode ler as respostas em voz alta. |
+| **Acervo (seus documentos)** | Uma pasta (no PC, em outro disco ou na rede) com PDFs, Word, planilhas, textos... Ela lê tudo, busca ali sempre que a pergunta tem a ver e cita o arquivo. Dá para enviar arquivos pela interface e pedir para ela anotar coisas. |
 | **Aprende com a internet** | `aprender` pesquisa cada tema do `config.yaml`, baixa as páginas, extrai só o texto útil e guarda na memória. `auto` repete isso de tempos em tempos. |
 | **Memória de longo prazo (RAG)** | Cada resposta consulta a memória e cita as fontes como [1], [2]. |
 | **Personalidade** | Definida no `config.yaml`. Ela também pode **absorver** uma personalidade de um texto (`persona --absorver arquivo.txt`). |
@@ -42,8 +48,10 @@ lembra de você entre as conversas. Nada sai do seu PC, exceto as buscas na web.
 - **Não tem consciência nem sentimentos.** A personalidade é um conjunto de instruções e memórias.
 - **Ela pode aprender coisa errada** da internet. Escolha bem os temas, bloqueie sites ruins
   em `dominios_bloqueados` e use `urls_fixas` para fontes confiáveis.
-- **Imagens, voz e geração de imagem** não estão neste protótipo (são os próximos passos naturais:
-  modelos de visão como `gemma3`/`qwen2.5vl`, Whisper para voz, Stable Diffusion para imagens).
+- **Imagens, microfone e geração de imagem** ainda não estão aqui (próximos passos naturais:
+  modelos de visão como `gemma3`/`qwen2.5vl`, Whisper para ouvir, Stable Diffusion para imagens).
+  A voz da interface usa as vozes do próprio sistema.
+- **A interface é para uma pessoa**: quem abrir a página no mesmo servidor vê a mesma conversa.
 - **Respeite os sites**: a coleta obedece ao `robots.txt` e faz pausas entre páginas. Não use
   para copiar conteúdo protegido.
 
@@ -85,11 +93,12 @@ Para usar ferramentas, prefira modelos com suporte a *tools* (Qwen3, Llama 3.1+,
    O script cria o ambiente virtual, instala as dependências, mostra o diagnóstico da sua GPU
    e baixa os modelos certos.
 
-5. Use:
+5. Use: dê dois cliques em **`Abrir ASTRA.bat`** (abre a interface no navegador) ou, no PowerShell:
 
    ```powershell
-   .\astra.bat aprender
-   .\astra.bat chat
+   .\astra.bat servidor        # interface visual
+   .\astra.bat aprender        # estuda os temas do config.yaml
+   .\astra.bat chat            # conversa pelo terminal
    ```
 
 <details><summary>Instalação manual (se o script der problema)</summary>
@@ -133,6 +142,9 @@ python -m astra instalar
 > No Windows troque `./astra.sh` por `.\astra.bat`. Com o `.venv` ativado, `python -m astra` também funciona.
 
 ```bash
+./astra.sh servidor                       # abre a interface visual em http://localhost:8800
+./astra.sh acervo sincronizar             # lê os arquivos novos/alterados da pasta do acervo
+./astra.sh acervo buscar "contrato"       # procura nos seus documentos
 ./astra.sh doctor                         # checa GPU, Ollama e modelos
 ./astra.sh aprender                       # estuda todos os temas do config.yaml
 ./astra.sh aprender -t "energia solar"    # estuda um tema específico
@@ -147,6 +159,41 @@ python -m astra instalar
 
 Dentro do chat: `/lembrar <fato>`, `/esquecer <palavra>`, `/aprender <tema>`, `/persona`,
 `/memoria`, `/pensar`, `/nova`, `/sair`.
+
+## Interface visual
+
+```bash
+./astra.sh servidor            # Windows: .\astra.bat servidor  (ou dois cliques em "Abrir ASTRA.bat")
+```
+
+Abre `http://localhost:8800` no navegador. Lá você tem:
+
+- **O orbe da ASTRA**: muda de cor conforme o humor que ela percebe em você (dourado = alegre,
+  violeta = curioso, rosa = brincalhão, azul profundo = triste, verde-água = ansioso,
+  vermelho = irritado, cinza = cansado) e se anima quando ela pensa, usa uma ferramenta ou fala.
+- **Conversa em tempo real**, com as ferramentas que ela usou, o raciocínio (quando o modelo
+  pensa) e as fontes clicáveis: as do acervo abrem o seu arquivo.
+- **🔊 Voz**: lê as respostas em voz alta com a voz do próprio Windows (offline).
+- **🗂 Acervo**: arraste arquivos, veja o que está indexado, busque e apague.
+
+**Usar pelo celular ou por outro PC da casa**: no `config.yaml`, ponha uma senha em
+`servidor.senha` e rode `astra servidor --rede`. Abra no celular `http://IP-DO-PC:8800`
+(o IP aparece com `ipconfig`). Sem senha, a ASTRA se recusa a abrir para a rede.
+
+## Acervo: seus documentos
+
+É o "servidor de informações" da ASTRA: uma pasta onde ficam os seus documentos.
+
+- Por padrão é a pasta `acervo/` dentro do projeto. Para usar outra, mude `acervo.pasta` no
+  `config.yaml`, por exemplo `D:/Documentos/ASTRA` ou uma pasta da rede como `//NAS/documentos`.
+- Formatos: **PDF, Word (.docx), CSV, TXT, Markdown, HTML, JSON** e arquivos de código.
+  PDFs escaneados (só imagem) ainda não são lidos.
+- Coloque arquivos direto na pasta (e clique em **⟳ Sincronizar** ou rode `acervo sincronizar`),
+  ou arraste pela interface. Arquivos alterados são relidos e os apagados são esquecidos.
+- Ao abrir o servidor, ela sincroniza a pasta sozinha (`acervo.sincronizar_ao_iniciar`).
+- Na conversa ela consulta o acervo sozinha e cita o arquivo. Também dá para pedir:
+  *"o que tem no meu acervo?"*, *"procure no acervo o contrato do galpão"*,
+  *"anote que a reunião com o cliente é sexta às 14h"* (vira um arquivo em `acervo/notas/`).
 
 ### Personalizar
 
@@ -196,6 +243,9 @@ astra/                código
   persona.py          personalidade e memória sobre o usuário
   humor.py            leitura de humor/intenção
   ferramentas.py      ferramentas e sistema de plugins
+  acervo.py           leitura e indexação dos seus documentos
+  servidor.py         servidor web local (interface e API)
+  web/                a interface visual (HTML, CSS e JavaScript, sem internet)
   dataset.py, finetune.py
 plugins/              suas ferramentas extras
 data/                 tudo que ela aprende (apague para "zerar" a ASTRA)
@@ -203,6 +253,8 @@ data/                 tudo que ela aprende (apague para "zerar" a ASTRA)
   bruto/              páginas baixadas (jsonl por dia)
   persona.json        personalidade e fatos sobre você
   conversas/          histórico das conversas
+  acervo_indice/      índice dos seus documentos
+acervo/               seus documentos (a pasta pode ser trocada no config.yaml)
 workspace/            única pasta onde ela pode ler/escrever arquivos
 ```
 
@@ -217,6 +269,6 @@ workspace/            única pasta onde ela pode ler/escrever arquivos
 
 ## Próximos passos sugeridos
 
-Interface web (Open WebUI ou Gradio), voz (Whisper + TTS), visão (modelos multimodais),
+Falar com ela pelo microfone (Whisper local), ler PDFs escaneados (OCR), visão (modelos multimodais),
 agendador do sistema (Agendador de Tarefas do Windows / cron) para o modo `auto`, e
 avaliação automática da qualidade das respostas.

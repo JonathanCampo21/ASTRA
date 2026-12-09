@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from astra import ferramentas as F
+from astra.acervo import Acervo
 from astra import humor
 from astra.coletor import Coletor, Documento, Registro
 from astra.config import RAIZ, Config
@@ -17,7 +18,9 @@ from astra.persona import Persona
 
 REGRAS = """Regras:
 - Hoje é {hoje}. Seu conhecimento interno pode estar desatualizado: para fatos recentes, use as ferramentas.
-- Se houver "Conhecimento da memória" abaixo e ele for útil, use-o e cite as fontes como [1], [2].
+- Se houver "Conhecimento" abaixo e ele for útil, use-o e cite as fontes como [1], [2].
+- Fontes que começam com acervo:// são documentos do próprio usuário (o acervo): dê prioridade a elas
+  em perguntas sobre os assuntos, arquivos e projetos dele.
 - Nunca invente fontes, links ou números. Se não souber e não conseguir descobrir, diga.
 - Use ferramentas quando ajudarem (pesquisar, calcular, ler páginas, lembrar fatos do usuário).
 - Quando o usuário contar algo duradouro sobre si, use a ferramenta `lembrar`."""
@@ -44,6 +47,10 @@ class Astra:
         self.coletor = Coletor(c["coleta"], self.registro, dados / "bruto", log=log)
         self.memoria = Memoria(c.pasta_memoria, self.llm.embeddings,
                                c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"])
+        ac = c["acervo"]
+        self.acervo = Acervo(c.pasta_acervo, dados / "acervo_indice", self.llm.embeddings,
+                             c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"],
+                             ac.get("tamanho_max_mb", 30))
         self.persona = Persona(dados / "persona.json", c["nome"], c["personalidade"], c["idioma"])
         self.pasta_trabalho = c.pasta_trabalho
         self.pasta_conversas = dados / "conversas"
@@ -73,6 +80,17 @@ class Astra:
                 resumo["documentos"] += 1
         return resumo
 
+    def buscar_conhecimento(self, pergunta: str) -> list[Trecho]:
+        """Junta o que for relevante do acervo e da memória da internet, do mais parecido ao menos."""
+        mem, ac = self.cfg["memoria"], self.cfg["acervo"]
+        trechos = self.acervo.buscar(pergunta, ac["trechos_por_pergunta"], ac["distancia_maxima"])
+        trechos += self.memoria.buscar(pergunta, mem["trechos_por_pergunta"], mem["distancia_maxima"])
+        trechos.sort(key=lambda t: t.distancia)
+        return trechos[:max(mem["trechos_por_pergunta"], ac["trechos_por_pergunta"]) + 2]
+
+    def sincronizar_acervo(self):
+        return self.acervo.sincronizar(log=self.log)
+
     # ---------------- conversa ----------------
     def _sistema(self, leitura: humor.Leitura, trechos: list[Trecho]) -> str:
         partes = [self.persona.prompt_sistema(),
@@ -82,16 +100,18 @@ class Astra:
             partes.append("Esta pergunta parece precisar de informação atual: considere usar `buscar_web`.")
         ctx = formatar_contexto(trechos)
         if ctx:
-            partes.append("Conhecimento da memória (aprendido da internet):\n\n" + ctx)
+            partes.append("Conhecimento (do acervo do usuário e do que você aprendeu na internet):\n\n" + ctx)
         return "\n\n".join(partes)
 
     def responder(self, pergunta: str, ao_escrever: Callable[[str], None] | None = None,
                   ao_pensar: Callable[[str], None] | None = None,
-                  ao_usar_ferramenta: Callable[[str, dict], None] | None = None) -> RespostaAstra:
+                  ao_usar_ferramenta: Callable[[str, dict], None] | None = None,
+                  ao_ler: Callable[[humor.Leitura, list[Trecho]], None] | None = None) -> RespostaAstra:
         conv = self.cfg["conversa"]
         leitura = humor.analisar(self.llm if conv["analisar_humor"] else None, pergunta)
-        mem = self.cfg["memoria"]
-        trechos = self.memoria.buscar(pergunta, mem["trechos_por_pergunta"], mem["distancia_maxima"])
+        trechos = self.buscar_conhecimento(pergunta)
+        if ao_ler:
+            ao_ler(leitura, trechos)
         pensar = bool(self.cfg["pensar"] or (conv["raciocinio_automatico"] and leitura.complexidade == "complexa"))
 
         msgs = [{"role": "system", "content": self._sistema(leitura, trechos)}]

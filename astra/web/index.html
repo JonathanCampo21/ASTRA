@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASTRA</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='%237c9cff'/></svg>">
+  <link rel="stylesheet" href="/web/estilo.css">
+</head>
+<body data-estado="parada" data-humor="neutro">
+  <canvas id="estrelas" aria-hidden="true"></canvas>
+
+  <header class="topo">
+    <div class="marca"><span class="marca-ponto"></span><strong id="nome">ASTRA</strong></div>
+    <div class="status" id="status">conectando…</div>
+    <nav class="acoes">
+      <button id="btn-voz" class="botao" aria-pressed="false" title="Ler as respostas em voz alta">🔈 Voz</button>
+      <button id="btn-nova" class="botao" title="Começar uma conversa nova">＋ Nova conversa</button>
+      <button id="btn-acervo" class="botao destaque" aria-expanded="false" aria-controls="painel-acervo">🗂 Acervo</button>
+    </nav>
+  </header>
+
+  <main class="palco">
+    <section class="presenca" aria-live="polite">
+      <div class="orbe-area">
+        <div class="anel anel-1"></div>
+        <div class="anel anel-2"></div>
+        <div class="orbe" id="orbe"><div class="orbe-brilho"></div></div>
+      </div>
+      <p class="estado-texto" id="estado-texto">Pronta para conversar</p>
+      <p class="humor-texto" id="humor-texto"></p>
+    </section>
+
+    <section class="conversa">
+      <div class="mensagens" id="mensagens" role="log" aria-live="polite">
+        <div class="boas-vindas" id="boas-vindas">
+          <h1>Oi! Eu sou a <span id="nome-boas-vindas">ASTRA</span>.</h1>
+          <p>Pergunte qualquer coisa. Eu procuro no seu acervo, no que aprendi da internet e, se precisar, pesquiso na hora.</p>
+          <div class="sugestoes">
+            <button class="sugestao">O que tem no meu acervo?</button>
+            <button class="sugestao">Pesquise as últimas notícias de tecnologia</button>
+            <button class="sugestao">Anote que a reunião com o cliente é sexta às 14h</button>
+          </div>
+        </div>
+      </div>
+      <form class="entrada" id="form">
+        <textarea id="texto" rows="1" placeholder="Escreva para a ASTRA…" title="Enter envia · Shift+Enter quebra linha" autocomplete="off"></textarea>
+        <button type="submit" class="enviar" id="btn-enviar" aria-label="Enviar">➤</button>
+      </form>
+    </section>
+  </main>
+
+  <aside class="painel" id="painel-acervo" hidden>
+    <div class="painel-topo">
+      <h2>🗂 Acervo</h2>
+      <button class="fechar" id="btn-fechar-acervo" aria-label="Fechar">✕</button>
+    </div>
+    <p class="painel-ajuda">Seus documentos. A ASTRA consulta tudo que estiver aqui.
+      <br><span class="pasta" id="acervo-pasta"></span></p>
+
+    <label class="soltar" id="soltar">
+      <input type="file" id="arquivo" multiple hidden>
+      <strong>Arraste arquivos aqui</strong> ou clique para escolher
+      <small>PDF, Word (.docx), CSV, TXT, Markdown, HTML, JSON, código</small>
+    </label>
+
+    <div class="acervo-barra">
+      <span id="acervo-resumo">—</span>
+      <button class="botao pequeno" id="btn-sync" title="Reler a pasta do acervo">⟳ Sincronizar</button>
+    </div>
+
+    <form class="busca" id="form-busca">
+      <input id="busca" type="search" placeholder="Buscar no acervo…">
+    </form>
+    <div id="resultados-busca"></div>
+
+    <ul class="lista-arquivos" id="lista-arquivos"></ul>
+  </aside>
+
+  <dialog id="dlg-senha">
+    <form method="dialog" id="form-senha">
+      <h2>Senha da ASTRA</h2>
+      <p>Este servidor está protegido por senha.</p>
+      <input type="password" id="senha" required autofocus>
+      <button class="botao destaque">Entrar</button>
+    </form>
+  </dialog>
+
+  <script src="/web/app.js"></script>
+</body>
+</html>

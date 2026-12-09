@@ -228,6 +228,37 @@ def cmd_stats(cfg: Config, args) -> None:
     _mostrar_stats(_astra(cfg))
 
 
+# ------------------------------------------------------------ servidor / acervo
+def cmd_servidor(cfg: Config, args) -> None:
+    from astra.servidor import rodar
+    a = _astra(cfg)
+    host = "0.0.0.0" if args.rede else args.host
+    rodar(a, host, args.porta, False if args.sem_navegador else None)
+
+
+def cmd_acervo(cfg: Config, args) -> None:
+    a = _astra(cfg)
+    console.print(f"[dim]Pasta do acervo: {a.acervo.pasta}[/dim]")
+    if args.acao == "sincronizar":
+        r = a.sincronizar_acervo()
+        console.print(f"[green]Acervo sincronizado:[/green] {r.resumo()}")
+        for e in r.erros or []:
+            console.print(f"  [yellow]{e}[/yellow]")
+    elif args.acao == "listar":
+        itens = a.acervo.listar()
+        for i in itens:
+            marca = "[green]✓[/green]" if i["indexado"] else "[yellow]…[/yellow]"
+            console.print(f"  {marca} {i['caminho']} [dim]({i['trechos']} trechos)[/dim]")
+        console.print(f"{len(itens)} arquivos, {a.acervo.total_trechos()} trechos indexados.")
+    elif args.acao == "buscar":
+        termo = " ".join(args.termo or [])
+        if not termo:
+            console.print("Use: python -m astra acervo buscar <o que procurar>")
+            return
+        for t in a.acervo.buscar(termo, 5):
+            console.print(Panel(t.texto[:600], title=f"{t.titulo} [dim](distância {t.distancia:.2f})[/dim]"))
+
+
 # ------------------------------------------------------------ fine-tuning
 def cmd_dataset(cfg: Config, args) -> None:
     from astra.dataset import gerar_dataset
@@ -265,6 +296,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--absorver", metavar="ARQUIVO", help="texto de onde absorver personalidade")
     p.add_argument("--resetar", action="store_true")
     sub.add_parser("stats", help="o que ela já aprendeu")
+    p = sub.add_parser("servidor", help="abre a interface visual no navegador")
+    p.add_argument("--host", help="endereço (padrão do config.yaml: 127.0.0.1)")
+    p.add_argument("--porta", type=int)
+    p.add_argument("--rede", action="store_true", help="aceita conexões da rede local (exige servidor.senha)")
+    p.add_argument("--sem-navegador", action="store_true", help="não abre o navegador sozinho")
+    p = sub.add_parser("acervo", help="sincroniza, lista ou busca no acervo de documentos")
+    p.add_argument("acao", choices=["sincronizar", "listar", "buscar"])
+    p.add_argument("termo", nargs="*")
     p = sub.add_parser("dataset", help="gera dataset de perguntas/respostas para fine-tuning")
     p.add_argument("-m", "--max", type=int)
     sub.add_parser("finetune", help="treina um LoRA com o dataset e instala no Ollama")
@@ -273,5 +312,5 @@ def main(argv: list[str] | None = None) -> None:
     cfg = Config.carregar(args.config)
     cmds = {"doctor": cmd_doctor, "instalar": cmd_instalar, "aprender": cmd_aprender, "auto": cmd_auto,
             "ensinar": cmd_ensinar, "perguntar": cmd_perguntar, "chat": cmd_chat, "persona": cmd_persona,
-            "stats": cmd_stats, "dataset": cmd_dataset, "finetune": cmd_finetune}
+            "stats": cmd_stats, "servidor": cmd_servidor, "acervo": cmd_acervo, "dataset": cmd_dataset, "finetune": cmd_finetune}
     cmds[args.cmd](cfg, args)

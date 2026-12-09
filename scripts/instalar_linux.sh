@@ -32,5 +32,6 @@ if [[ ! "$r" =~ ^[Nn] ]]; then python -m astra instalar; fi
 echo
 echo "Pronto! Para usar:"
 echo "  source .venv/bin/activate"
+echo "  python -m astra servidor     # interface visual no navegador"
 echo "  python -m astra aprender     # estuda os temas do config.yaml"
 echo "  python -m astra chat         # conversa"
