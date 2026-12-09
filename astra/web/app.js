@@ -157,6 +157,31 @@ function addAstra(textoInicial = "") {
   rolar();
   return d;
 }
+const ICONE_COPIAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+const ICONE_OUVIR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>';
+function copiarTexto(texto) {
+  if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(texto);
+  const t = document.createElement("textarea"); // fora do localhost (http na rede) o clipboard moderno não existe
+  t.value = texto; t.style.position = "fixed"; t.style.opacity = "0";
+  document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
+  return Promise.resolve();
+}
+function acoesDaResposta(msg, texto) {
+  if (MODO_TV || !texto) return;
+  msg.querySelector(".acoes-msg")?.remove();
+  const barra = document.createElement("div");
+  barra.className = "acoes-msg";
+  barra.innerHTML = `<button type="button" title="Copiar resposta">${ICONE_COPIAR}<span>Copiar</span></button>`
+    + `<button type="button" title="Ouvir resposta">${ICONE_OUVIR}<span>Ouvir</span></button>`;
+  const [copiar, ouvir] = barra.querySelectorAll("button");
+  copiar.onclick = async () => {
+    await copiarTexto(texto);
+    copiar.querySelector("span").textContent = "Copiado ✓";
+    setTimeout(() => (copiar.querySelector("span").textContent = "Copiar"), 1600);
+  };
+  ouvir.onclick = () => { speechSynthesis?.cancel(); falar(texto); };
+  msg.append(barra);
+}
 function etiqueta(msg, texto, classe = "") {
   const e = document.createElement("span");
   e.className = `etiqueta ${classe}`;
@@ -232,6 +257,7 @@ function criarResposta(msg) {
       mostrarFontes(msg, ev.fontes);
       msg.classList.remove("digitando");
       msg.querySelector(".etiquetas")?.remove(); // humor e ferramentas só aparecem enquanto ela pensa
+      acoesDaResposta(msg, resposta);
       rolar();
       return { fim: true, texto: resposta };
     } else if (ev.tipo === "erro") {
@@ -339,7 +365,7 @@ function falar(texto) {
 }
 function atualizarBotaoVoz() {
   $("#btn-voz").setAttribute("aria-pressed", String(vozLigada));
-  $("#btn-voz").textContent = vozLigada ? "🔊 Voz" : "🔈 Voz";
+  $("#btn-voz .rotulo").textContent = vozLigada ? "Voz ligada" : "Voz";
 }
 
 // ---------------------------------------------------------------- status
@@ -350,10 +376,15 @@ async function atualizarStatus() {
     $("#nome").textContent = s.nome;
     $("#nome-boas-vindas") && ($("#nome-boas-vindas").textContent = s.nome);
     document.title = s.nome;
-    const sync = s.sincronizando ? " · sincronizando acervo…" : "";
-    const outros = s.aparelhos_conectados > 1 ? ` · ${s.aparelhos_conectados} aparelhos conectados` : "";
-    $("#status").textContent = `modelo ${s.modelo} · ${s.acervo_arquivos} arquivos no acervo · ` +
-      `${s.memoria_trechos} trechos aprendidos da internet${outros}${sync}`;
+    const chip = (texto, titulo, classe = "") => `<span class="chip ${classe}" title="${escapar(titulo)}">${escapar(texto)}</span>`;
+    const n = (v, um, varios) => `${v} ${v === 1 ? um : varios}`;
+    $("#status").innerHTML =
+      chip("online", "A ASTRA está ligada e respondendo", "vivo") +
+      chip(s.modelo.replace(/-\d{4}-q\d.*$/i, ""), `Modelo: ${s.modelo}`, "modelo") +
+      chip(n(s.acervo_arquivos, "arquivo", "arquivos"), "Arquivos no seu acervo") +
+      chip(n(s.memoria_trechos, "trecho da web", "trechos da web"), "O que ela aprendeu da internet") +
+      (s.aparelhos_conectados > 1 ? chip(n(s.aparelhos_conectados, "aparelho", "aparelhos"), "Aparelhos com a ASTRA aberta agora") : "") +
+      (s.sincronizando ? chip("sincronizando acervo…", "Lendo os arquivos novos do acervo", "ocupado") : "");
     if ($("#acervo-pasta")) {
       $("#acervo-pasta").textContent = `Pasta: ${s.acervo_pasta}`;
       $("#acervo-resumo").textContent = s.sincronizando ? "sincronizando…" :
@@ -361,7 +392,7 @@ async function atualizarStatus() {
     }
     return s;
   } catch (e) {
-    $("#status").textContent = `sem conexão com a ASTRA (${e.message}). O PC dela está ligado?`;
+    $("#status").innerHTML = `<span class="chip erro" title="${escapar(e.message)}">sem conexão · o PC dela está ligado?</span>`;
   }
 }
 
@@ -546,7 +577,8 @@ async function iniciar() {
   const s = await atualizarStatus();
   try {
     for (const m of await json("/api/historico")) {
-      if (m.role === "user") addUsuario(m.content); else addAstra(m.content);
+      if (m.role === "user") addUsuario(m.content);
+      else { const d = addAstra(m.content); d.querySelector(".etiquetas")?.remove(); acoesDaResposta(d, m.content); }
     }
   } catch {}
   conectarEventos();

@@ -12,19 +12,19 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/web/icones/icone-192.png">
   <link rel="apple-touch-icon" href="/web/icones/apple-touch-icon.png">
-  <link rel="stylesheet" href="/web/estilo.css?v=0.3.4">
+  <link rel="stylesheet" href="/web/estilo.css?v=0.3.5">
 </head>
 <body data-estado="parada" data-humor="neutro" data-modo="normal">
   <canvas id="estrelas" aria-hidden="true"></canvas>
 
   <header class="topo">
-    <div class="marca"><span class="marca-ponto"></span><strong id="nome">ASTRA</strong></div>
-    <div class="status" id="status">conectando…</div>
+    <div class="marca"><span class="marca-ponto"></span><strong id="nome">ASTRA</strong><span class="marca-sub">IA local</span></div>
+    <div class="status" id="status"><span class="chip">conectando…</span></div>
     <nav class="acoes">
-      <button id="btn-voz" class="botao" aria-pressed="false" title="Ler as respostas em voz alta">🔈 Voz</button>
-      <button id="btn-aparelhos" class="botao" title="Abrir a ASTRA no celular ou na TV">📱 Aparelhos</button>
-      <button id="btn-nova" class="botao" title="Começar uma conversa nova">＋ Nova conversa</button>
-      <button id="btn-acervo" class="botao destaque" aria-expanded="false" aria-controls="painel-acervo">🗂 Acervo</button>
+      <button id="btn-voz" class="botao" aria-pressed="false" title="Ler as respostas em voz alta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg><span class="rotulo">Voz</span></button>
+      <button id="btn-aparelhos" class="botao" title="Abrir a ASTRA no celular ou na TV"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg><span class="rotulo">Aparelhos</span></button>
+      <button id="btn-nova" class="botao" title="Começar uma conversa nova"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="rotulo">Nova conversa</span></button>
+      <button id="btn-acervo" class="botao destaque" aria-expanded="false" aria-controls="painel-acervo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="rotulo">Acervo</span></button>
     </nav>
   </header>
 
@@ -53,8 +53,9 @@
       </div>
       <form class="entrada" id="form">
         <textarea id="texto" rows="1" placeholder="Escreva para a ASTRA…" title="Enter envia · Shift+Enter quebra linha" autocomplete="off"></textarea>
-        <button type="submit" class="enviar" id="btn-enviar" aria-label="Enviar">➤</button>
+        <button type="submit" class="enviar" id="btn-enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
+      <p class="dica-entrada"><kbd>Enter</kbd> envia · <kbd>Shift</kbd>+<kbd>Enter</kbd> quebra linha · a ASTRA pode errar, confira o que for importante</p>
     </section>
   </main>
 
@@ -102,7 +103,7 @@
     </form>
   </dialog>
 
-  <script src="/web/neural.js?v=0.3.4"></script>
-  <script src="/web/app.js?v=0.3.4"></script>
+  <script src="/web/neural.js?v=0.3.5"></script>
+  <script src="/web/app.js?v=0.3.5"></script>
 </body>
 </html>

@@ -232,6 +232,8 @@ window.Neural = (() => {
     const pequeno = largura < 160;
     const casca = pequeno ? 70 : leve ? 110 : 170, interna = pequeno ? 14 : leve ? 26 : 40;
     if (nos.length !== casca + interna + 1) montar(casca, interna);
+    // mudar o tamanho apaga o canvas depois do quadro já desenhado: redesenha na hora (senão some durante a animação)
+    if (sprite && ctx) { projetar(); desenhar(); }
   }
   function interacao() {
     const inicio = (x, y) => { arrastando = true; ultimoX = x; ultimoY = y; };

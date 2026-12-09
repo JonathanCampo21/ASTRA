@@ -7,18 +7,18 @@
   <meta name="theme-color" content="#070912">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/web/icones/icone-192.png">
-  <link rel="stylesheet" href="/web/estilo.css?v=0.3.4">
+  <link rel="stylesheet" href="/web/estilo.css?v=0.3.5">
 </head>
 <body data-estado="parada" data-humor="neutro" data-modo="tv">
   <canvas id="estrelas" aria-hidden="true"></canvas>
 
   <header class="topo">
-    <div class="marca"><span class="marca-ponto"></span><strong id="nome">ASTRA</strong></div>
-    <div class="status" id="status">conectando…</div>
+    <div class="marca"><span class="marca-ponto"></span><strong id="nome">ASTRA</strong><span class="marca-sub">IA local</span></div>
+    <div class="status" id="status"><span class="chip">conectando…</span></div>
     <nav class="acoes">
-      <button id="btn-voz" class="botao" aria-pressed="false">🔈 Voz</button>
-      <button id="btn-tela-cheia" class="botao">⛶ Tela cheia</button>
-      <button id="btn-nova" class="botao">＋ Nova</button>
+      <button id="btn-voz" class="botao" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg><span class="rotulo">Voz</span></button>
+      <button id="btn-tela-cheia" class="botao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="rotulo">Tela cheia</span></button>
+      <button id="btn-nova" class="botao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="rotulo">Nova</span></button>
     </nav>
   </header>
 
@@ -43,7 +43,7 @@
       </div>
       <form class="entrada" id="form">
         <textarea id="texto" rows="1" placeholder="Escreva para a ASTRA…" autocomplete="off"></textarea>
-        <button type="submit" class="enviar" id="btn-enviar" aria-label="Enviar">➤</button>
+        <button type="submit" class="enviar" id="btn-enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
     </section>
   </main>
@@ -57,7 +57,7 @@
     </form>
   </dialog>
 
-  <script src="/web/neural.js?v=0.3.4"></script>
-  <script src="/web/app.js?v=0.3.4"></script>
+  <script src="/web/neural.js?v=0.3.5"></script>
+  <script src="/web/app.js?v=0.3.5"></script>
 </body>
 </html>

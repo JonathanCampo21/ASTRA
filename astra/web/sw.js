@@ -1,7 +1,7 @@
 // Service worker da ASTRA: guarda a "casca" da interface para abrir rápido como app.
 // As conversas e o acervo (/api) sempre vão direto ao servidor, nunca ficam guardados.
-const CACHE = "astra-v0.3.4";
-const CASCA = ["/", "/tv", "/web/estilo.css?v=0.3.4", "/web/neural.js?v=0.3.4", "/web/app.js?v=0.3.4", "/manifest.webmanifest",
+const CACHE = "astra-v0.3.5";
+const CASCA = ["/", "/tv", "/web/estilo.css?v=0.3.5", "/web/neural.js?v=0.3.5", "/web/app.js?v=0.3.5", "/manifest.webmanifest",
                "/web/icones/icone-192.png", "/web/icones/icone-512.png"];
 
 self.addEventListener("install", (e) => {
