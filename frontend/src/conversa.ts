@@ -5,7 +5,7 @@ export const FERRAMENTAS: Record<string, string> = {
   buscar_web: "pesquisando na internet", ler_pagina: "lendo uma página", aprender_sobre: "estudando o assunto",
   consultar_memoria: "consultando a memória", buscar_acervo: "procurando no seu acervo",
   listar_acervo: "olhando o acervo", guardar_no_acervo: "guardando no acervo", lembrar: "anotando sobre você",
-  calcular: "calculando", data_hora: "vendo a hora", ler_arquivo: "lendo um arquivo",
+  calcular: "calculando", clima: "vendo o clima", data_hora: "vendo a hora", ler_arquivo: "lendo um arquivo",
   escrever_arquivo: "salvando um arquivo", executar_python: "executando código",
 };
 

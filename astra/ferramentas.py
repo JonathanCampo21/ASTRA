@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import inspect
+import json
 import math
 import operator
 import subprocess
@@ -23,6 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 
 TIPOS = {str: "string", int: "integer", float: "number", bool: "boolean"}
 
@@ -163,6 +166,63 @@ def data_hora(ctx) -> str:
     dias = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
     agora = datetime.now()
     return f"{dias[agora.weekday()]}, {agora:%d/%m/%Y %H:%M}"
+
+
+# Clima pelo Open-Meteo (gratuito, sem chave e sem cadastro).
+CLIMA_CODIGOS = {
+    0: "céu limpo", 1: "predominantemente limpo", 2: "parcialmente nublado", 3: "nublado",
+    45: "neblina", 48: "neblina com geada", 51: "garoa fraca", 53: "garoa", 55: "garoa forte",
+    56: "garoa congelante", 57: "garoa congelante forte", 61: "chuva fraca", 63: "chuva", 65: "chuva forte",
+    66: "chuva congelante", 67: "chuva congelante forte", 71: "neve fraca", 73: "neve", 75: "neve forte",
+    77: "grãos de neve", 80: "pancadas de chuva fracas", 81: "pancadas de chuva", 82: "pancadas de chuva fortes",
+    85: "pancadas de neve", 86: "pancadas de neve fortes", 95: "trovoadas", 96: "trovoadas com granizo",
+    99: "trovoadas com granizo forte",
+}
+
+
+def _baixar_json(url: str) -> dict:
+    with urlopen(Request(url, headers={"User-Agent": "ASTRA (assistente local)"}), timeout=15) as r:
+        return json.load(r)
+
+
+@ferramenta("Temperatura e previsão do tempo de AGORA e dos próximos dias em qualquer cidade (dados ao vivo). "
+            "Use SEMPRE que perguntarem de clima, tempo, temperatura, chuva, frio ou calor; não use buscar_web para isso.",
+            cidade="Nome da cidade, ex.: 'Curitiba' ou 'Campinas, SP'. Vazio = cidade do usuário.")
+def clima(ctx, cidade: str = "") -> str:
+    cidade = (cidade or ctx.cfg.get("local", {}).get("cidade", "") or "").strip()
+    if not cidade:
+        return ("Não sei em que cidade o usuário está. Pergunte a cidade a ele; quando ele responder, "
+                "chame `clima` de novo com ela e use `lembrar` para guardar onde ele mora.")
+    nome_busca = cidade.split(",")[0].strip()
+    geo = _baixar_json("https://geocoding-api.open-meteo.com/v1/search?count=5&language=pt&format=json&name="
+                       + quote(nome_busca))
+    lugares = geo.get("results") or []
+    if not lugares:
+        return f"Não encontrei a cidade '{cidade}'. Confirme o nome com o usuário."
+    # "Cidade, UF/País": prefere o lugar cujo estado ou país bate com o que veio depois da vírgula
+    resto = cidade.split(",", 1)[1].strip().lower() if "," in cidade else ""
+    lugar = next((l for l in lugares if resto and resto in " ".join(
+        str(l.get(k, "")).lower() for k in ("admin1", "country", "country_code"))), None)
+    if not lugar:  # sem estado informado: prefere o Brasil
+        lugar = next((l for l in lugares if l.get("country_code") == "BR"), lugares[0])
+    lat, lon = lugar["latitude"], lugar["longitude"]
+    dados = _baixar_json(
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto&forecast_days=3"
+        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max")
+    agora, dia = dados.get("current", {}), dados.get("daily", {})
+    onde = ", ".join(x for x in (lugar.get("name"), lugar.get("admin1"), lugar.get("country")) if x)
+    linhas = [f"Clima em {onde} (Open-Meteo, horário local {agora.get('time', '?').replace('T', ' ')}):",
+              f"- Agora: {agora.get('temperature_2m')} °C, sensação de {agora.get('apparent_temperature')} °C, "
+              f"{CLIMA_CODIGOS.get(agora.get('weather_code'), 'tempo indefinido')}, umidade {agora.get('relative_humidity_2m')}%, "
+              f"vento {agora.get('wind_speed_10m')} km/h, chuva agora {agora.get('precipitation')} mm."]
+    nomes = ["Hoje", "Amanhã", "Depois de amanhã"]
+    for i, data in enumerate(dia.get("time", [])[:3]):
+        chuva = (dia.get("precipitation_probability_max") or [None] * 3)[i]
+        linhas.append(f"- {nomes[i]} ({data[8:10]}/{data[5:7]}): mínima {dia['temperature_2m_min'][i]} °C, "
+                      f"máxima {dia['temperature_2m_max'][i]} °C, {CLIMA_CODIGOS.get(dia['weather_code'][i], 'tempo indefinido')}"
+                      + (f", {chuva}% de chance de chuva" if chuva is not None else "") + ".")
+    return "\n".join(linhas)
 
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,

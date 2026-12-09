@@ -43,6 +43,10 @@ conversa:
   max_passos_ferramentas: 6
   historico_mensagens: 20         # quantas mensagens anteriores ela lembra na conversa
 
+# --- Onde você está ------------------------------------------
+local:
+  cidade: ""                      # ex.: "Curitiba" ou "Campinas, SP". Usada quando você pergunta do clima sem dizer a cidade
+
 # --- Ferramentas (o que a ASTRA pode fazer sozinha) -----------
 ferramentas:
   pasta_trabalho: workspace       # única pasta onde ela pode ler/escrever arquivos

@@ -31,6 +31,7 @@ PADROES: dict[str, Any] = {
         "max_passos_ferramentas": 6,
         "historico_mensagens": 20,
     },
+    "local": {"cidade": ""},  # cidade padrão para a ferramenta de clima
     "ferramentas": {"pasta_trabalho": "workspace", "permitir_codigo": False, "desligadas": []},
     "coleta": {
         "resultados_por_tema": 8,
