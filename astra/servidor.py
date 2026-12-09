@@ -106,7 +106,11 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
             enviada = unquote(request.headers.get("x-astra-senha") or "") or request.query_params.get("senha") or ""
             if not secrets.compare_digest(enviada.encode("utf-8"), str(senha).encode("utf-8")):
                 return JSONResponse({"erro": "senha incorreta"}, status_code=401)
-        return await call_next(request)
+        resposta = await call_next(request)
+        if request.url.path.startswith("/web/"):
+            # o navegador sempre confere se o arquivo mudou: depois de atualizar, a tela nova aparece sozinha
+            resposta.headers["Cache-Control"] = "no-cache"
+        return resposta
 
     # ---------------- páginas ----------------
     @app.get("/")

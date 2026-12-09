@@ -133,3 +133,9 @@ def test_rede_sem_senha_recusa(tmp_path):
     a, _ = montar(tmp_path)
     with pytest.raises(SystemExit, match="senha"):
         rodar(a, host="0.0.0.0", abrir=False)
+
+
+def test_arquivos_da_tela_nao_ficam_presos_no_cache(tmp_path):
+    a, c = montar(tmp_path)
+    r = c.get("/web/neural.js")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
