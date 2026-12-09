@@ -91,7 +91,7 @@ export function Conversa({ tv, nome, mensagens, ocupada, aoEnviar, aoOuvir, ...v
   const visiveis = tv ? mensagens.slice(-6) : mensagens; // a TV mostra só o fim da conversa
   useLayoutEffect(() => {
     const l = lista.current!;
-    l.scrollTop = l.scrollHeight;
+    l.scrollTop = mensagens.length ? l.scrollHeight : 0; // boas-vindas começam do topo
   }, [mensagens]);
   return (
     <section className="conversa">
