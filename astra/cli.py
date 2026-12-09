@@ -230,8 +230,15 @@ def cmd_stats(cfg: Config, args) -> None:
 
 # ------------------------------------------------------------ servidor / acervo
 def cmd_servidor(cfg: Config, args) -> None:
+    from astra.agente import Astra
+    from astra.llm import OllamaIndisponivel
     from astra.servidor import rodar
-    a = _astra(cfg)
+    # Não exige o Ollama no ar: ao iniciar com o Windows ele pode demorar mais que a ASTRA.
+    a = Astra(cfg, log=_log)
+    try:
+        a.llm.modelos_instalados()
+    except OllamaIndisponivel as e:
+        console.print(f"[yellow]Aviso: {e} A interface abre mesmo assim e funciona quando o Ollama subir.[/yellow]")
     host = "0.0.0.0" if args.rede else args.host
     rodar(a, host, args.porta, False if args.sem_navegador else None)
 
@@ -259,6 +266,29 @@ def cmd_acervo(cfg: Config, args) -> None:
             console.print(Panel(t.texto[:600], title=f"{t.titulo} [dim](distância {t.distancia:.2f})[/dim]"))
 
 
+def cmd_windows(cfg: Config, args) -> None:
+    from astra import sistema
+    porta = cfg["servidor"]["porta"]
+    try:
+        if args.acao == "instalar":
+            if args.rede and not cfg["servidor"].get("senha"):
+                console.print("[red]Para abrir na rede, defina servidor.senha no config.yaml antes.[/red]")
+                return
+            for p in sistema.instalar(porta, rede=args.rede):
+                console.print(f"[green]✓[/green] {p}")
+            console.print("Pronto! A ASTRA vai iniciar escondida sempre que você entrar no Windows"
+                          + (" (aberta para a rede)" if args.rede else "") + ".")
+            console.print("Para abrir: atalho [bold]ASTRA[/bold] na área de trabalho. Para iniciar agora sem "
+                          "reiniciar o PC: dê dois cliques em 'Abrir ASTRA.bat'.")
+        elif args.acao == "remover":
+            removidos = sistema.remover()
+            console.print("Removido: " + ", ".join(p.name for p in removidos) if removidos else "Nada para remover.")
+        else:
+            console.print("Inicia com o Windows: " + ("[green]sim[/green]" if sistema.instalado() else "não"))
+    except RuntimeError as e:
+        console.print(f"[red]{e}[/red]")
+
+
 # ------------------------------------------------------------ fine-tuning
 def cmd_dataset(cfg: Config, args) -> None:
     from astra.dataset import gerar_dataset
@@ -275,6 +305,19 @@ def cmd_finetune(cfg: Config, args) -> None:
 
 
 # ------------------------------------------------------------ main
+def _sem_terminal() -> None:
+    """Rodando escondida (pythonw, ao iniciar com o Windows) não há terminal: grava num arquivo."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    from astra.config import RAIZ
+    log = RAIZ / "data" / "servidor.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    f = open(log, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stdout or f
+    sys.stderr = sys.stderr or f
+
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="astra", description="ASTRA — IA local que aprende com a internet")
     ap.add_argument("--config", help="caminho do config.yaml")
@@ -304,13 +347,17 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("acervo", help="sincroniza, lista ou busca no acervo de documentos")
     p.add_argument("acao", choices=["sincronizar", "listar", "buscar"])
     p.add_argument("termo", nargs="*")
+    p = sub.add_parser("windows", help="iniciar a ASTRA junto com o Windows e criar atalho")
+    p.add_argument("acao", choices=["instalar", "remover", "status"])
+    p.add_argument("--rede", action="store_true", help="já iniciar aberta para celular/TV (exige senha)")
     p = sub.add_parser("dataset", help="gera dataset de perguntas/respostas para fine-tuning")
     p.add_argument("-m", "--max", type=int)
     sub.add_parser("finetune", help="treina um LoRA com o dataset e instala no Ollama")
 
     args = ap.parse_args(argv)
+    _sem_terminal()
     cfg = Config.carregar(args.config)
     cmds = {"doctor": cmd_doctor, "instalar": cmd_instalar, "aprender": cmd_aprender, "auto": cmd_auto,
             "ensinar": cmd_ensinar, "perguntar": cmd_perguntar, "chat": cmd_chat, "persona": cmd_persona,
-            "stats": cmd_stats, "servidor": cmd_servidor, "acervo": cmd_acervo, "dataset": cmd_dataset, "finetune": cmd_finetune}
+            "stats": cmd_stats, "servidor": cmd_servidor, "acervo": cmd_acervo, "windows": cmd_windows, "dataset": cmd_dataset, "finetune": cmd_finetune}
     cmds[args.cmd](cfg, args)

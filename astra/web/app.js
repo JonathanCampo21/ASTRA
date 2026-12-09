@@ -1,8 +1,9 @@
-// ASTRA — interface local. Sem bibliotecas externas: funciona 100% offline.
+// ASTRA — interface local (computador, celular e TV). Sem bibliotecas externas: funciona offline.
 "use strict";
 
 const $ = (s) => document.querySelector(s);
 const corpo = document.body;
+const MODO_TV = corpo.dataset.modo === "tv";
 const HUMORES = {
   alegre: "animada com você", neutro: "", curioso: "curiosa junto com você",
   brincalhao: "no clima da brincadeira", triste: "com cuidado e carinho",
@@ -15,14 +16,26 @@ const FERRAMENTAS = {
   calcular: "calculando", data_hora: "vendo a hora", ler_arquivo: "lendo um arquivo",
   escrever_arquivo: "salvando um arquivo", executar_python: "executando código",
 };
+const APARELHOS = { celular: "📱 pelo celular", tv: "📺 pela TV", tablet: "📱 pelo tablet", computador: "💻 pelo computador" };
 
+// Identifica esta aba, para não mostrar duas vezes o que ela mesma perguntou.
+const CLIENTE = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+// A senha pode chegar pelo QR code (#senha=...): guarda e tira da barra de endereço.
+(() => {
+  const m = location.hash.match(/senha=([^&]+)/);
+  if (m) {
+    localStorage.setItem("astra-senha", decodeURIComponent(m[1]));
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+})();
 let senha = localStorage.getItem("astra-senha") || "";
-let vozLigada = localStorage.getItem("astra-voz") === "1";
+let vozLigada = localStorage.getItem(MODO_TV ? "astra-voz-tv" : "astra-voz") === "1";
 let ocupada = false;
 
 // ---------------------------------------------------------------- API
 async function api(caminho, opcoes = {}) {
-  opcoes.headers = { ...(opcoes.headers || {}), "x-astra-senha": senha };
+  opcoes.headers = { ...(opcoes.headers || {}), "x-astra-senha": senha, "x-astra-cliente": CLIENTE };
   const r = await fetch(caminho, opcoes);
   if (r.status === 401) { await pedirSenha(); return api(caminho, opcoes); }
   if (!r.ok) {
@@ -34,16 +47,21 @@ async function api(caminho, opcoes = {}) {
 }
 const json = async (c, o) => (await api(c, o)).json();
 
+let pedindoSenha = null;
 function pedirSenha() {
-  return new Promise((ok) => {
+  if (pedindoSenha) return pedindoSenha;
+  pedindoSenha = new Promise((ok) => {
     const dlg = $("#dlg-senha");
     $("#form-senha").onsubmit = () => {
       senha = $("#senha").value;
       localStorage.setItem("astra-senha", senha);
+      pedindoSenha = null;
+      conectarEventos();
       ok();
     };
     dlg.showModal();
   });
+  return pedindoSenha;
 }
 
 // ---------------------------------------------------------------- estado visual
@@ -51,6 +69,7 @@ function definirEstado(estado, texto) {
   corpo.dataset.estado = estado;
   $("#estado-texto").textContent = texto;
 }
+function pronta() { definirEstado("parada", MODO_TV ? "Pergunte pelo celular, pelo PC ou aqui mesmo" : "Pronta para conversar"); }
 function definirHumor(humor) {
   corpo.dataset.humor = humor || "neutro";
   const frase = HUMORES[humor];
@@ -110,13 +129,25 @@ function markdown(texto) {
 const lista = $("#mensagens");
 function rolar() { lista.scrollTop = lista.scrollHeight; }
 function sumirBoasVindas() { $("#boas-vindas")?.remove(); }
+function limitarNaTV() {
+  if (!MODO_TV) return;
+  const msgs = lista.querySelectorAll(".msg");
+  for (let i = 0; i < msgs.length - 6; i++) msgs[i].remove(); // a TV mostra só o fim da conversa
+}
 
-function addUsuario(texto) {
+function addUsuario(texto, aparelho = "") {
   sumirBoasVindas();
   const d = document.createElement("div");
   d.className = "msg usuario";
   d.textContent = texto;
+  if (aparelho && APARELHOS[aparelho]) {
+    const e = document.createElement("small");
+    e.className = "origem";
+    e.textContent = APARELHOS[aparelho];
+    d.append(e);
+  }
   lista.append(d);
+  limitarNaTV();
   rolar();
 }
 function addAstra(textoInicial = "") {
@@ -126,6 +157,7 @@ function addAstra(textoInicial = "") {
   d.innerHTML = '<div class="etiquetas"></div><div class="corpo"></div>';
   d.querySelector(".corpo").innerHTML = markdown(textoInicial);
   lista.append(d);
+  limitarNaTV();
   rolar();
   return d;
 }
@@ -135,14 +167,17 @@ function etiqueta(msg, texto, classe = "") {
   e.textContent = texto;
   msg.querySelector(".etiquetas").append(e);
 }
+function linkArquivo(caminho) {
+  return `/api/acervo/arquivo?caminho=${encodeURIComponent(caminho)}&senha=${encodeURIComponent(senha)}`;
+}
 function mostrarFontes(msg, fontes) {
   if (!fontes?.length) return;
   const div = document.createElement("div");
   div.className = "fontes";
   const itens = fontes.map((f, i) => {
-    const href = f.acervo ? `/api/acervo/arquivo?caminho=${encodeURIComponent(f.caminho)}&senha=${encodeURIComponent(senha)}` : f.url;
+    const href = f.acervo ? linkArquivo(f.caminho) : f.url;
     const tipo = f.acervo ? "acervo" : "web";
-    return `<li id="f-${i + 1}"><span class="tipo">${tipo}</span><a href="${escapar(href)}" target="_blank" rel="noopener">${escapar(f.titulo || f.url)}</a></li>`;
+    return `<li><span class="tipo">${tipo}</span><a href="${escapar(href)}" target="_blank" rel="noopener">${escapar(f.titulo || f.url)}</a></li>`;
   }).join("");
   div.innerHTML = `Fontes:<ol>${itens}</ol>`;
   msg.append(div);
@@ -152,19 +187,68 @@ function mostrarFontes(msg, fontes) {
   });
 }
 
-// ---------------------------------------------------------------- conversa
+// Monta uma resposta na tela a partir dos eventos (vale para esta aba e para outros aparelhos).
+function criarResposta(msg) {
+  const corpoMsg = msg.querySelector(".corpo");
+  let resposta = "", pensamento = "", detalhes = null;
+  msg.classList.add("digitando");
+  definirEstado("pensando", "Pensando…");
+  return function tratar(ev) {
+    if (ev.tipo === "leitura") {
+      definirHumor(ev.humor);
+      if (ev.humor !== "neutro") etiqueta(msg, `humor: ${ev.humor.replace("brincalhao", "brincalhão")}`);
+    } else if (ev.tipo === "pensamento") {
+      pensamento += ev.texto;
+      if (!detalhes) {
+        detalhes = document.createElement("details");
+        detalhes.className = "raciocinio";
+        detalhes.innerHTML = "<summary>💭 raciocínio</summary><pre></pre>";
+        msg.insertBefore(detalhes, corpoMsg);
+      }
+      detalhes.querySelector("pre").textContent = pensamento;
+      pulsarOrbe(0.02);
+    } else if (ev.tipo === "ferramenta") {
+      definirEstado("ferramenta", (FERRAMENTAS[ev.nome] || `usando ${ev.nome}`) + "…");
+      etiqueta(msg, FERRAMENTAS[ev.nome] || ev.nome, "ferramenta");
+    } else if (ev.tipo === "texto") {
+      if (corpo.dataset.estado !== "falando") definirEstado("falando", "Respondendo…");
+      resposta += ev.texto;
+      corpoMsg.innerHTML = markdown(resposta);
+      pulsarOrbe(0.015 * Math.min(ev.texto.length, 6));
+      rolar();
+    } else if (ev.tipo === "fim") {
+      resposta = ev.texto || resposta;
+      corpoMsg.innerHTML = markdown(resposta || "_(sem resposta)_");
+      mostrarFontes(msg, ev.fontes);
+      msg.classList.remove("digitando");
+      rolar();
+      return { fim: true, texto: resposta };
+    } else if (ev.tipo === "erro") {
+      msg.classList.remove("digitando");
+      msg.classList.add("erro");
+      corpoMsg.innerHTML = markdown(`**Não consegui responder.** ${ev.erro}`);
+      definirEstado("erro", "Algo deu errado");
+      setTimeout(pronta, 4000);
+      return { fim: true, erro: true };
+    }
+    return null;
+  };
+}
+function terminou(r, falarAgora) {
+  if (r.erro) return;
+  if (falarAgora && r.texto) falar(r.texto);
+  else pronta();
+}
+
+// ---------------------------------------------------------------- conversa desta aba
 async function enviar(texto) {
   if (ocupada || !texto.trim()) return;
   ocupada = true;
   $("#btn-enviar").disabled = true;
   window.speechSynthesis?.cancel();
   addUsuario(texto);
-  const msg = addAstra();
-  msg.classList.add("digitando");
-  const corpoMsg = msg.querySelector(".corpo");
-  let resposta = "", pensamento = "", detalhes = null;
-  definirEstado("pensando", "Pensando…");
-
+  const tratar = criarResposta(addAstra());
+  let final = null;
   try {
     const r = await api("/api/conversa", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -181,54 +265,45 @@ async function enviar(texto) {
       while ((quebra = buffer.indexOf("\n")) >= 0) {
         const linha = buffer.slice(0, quebra).trim();
         buffer = buffer.slice(quebra + 1);
-        if (!linha) continue;
-        const ev = JSON.parse(linha);
-        if (ev.tipo === "leitura") {
-          definirHumor(ev.humor);
-          if (ev.humor !== "neutro") etiqueta(msg, `humor: ${ev.humor.replace("brincalhao", "brincalhão")}`);
-        } else if (ev.tipo === "pensamento") {
-          pensamento += ev.texto;
-          if (!detalhes) {
-            detalhes = document.createElement("details");
-            detalhes.className = "raciocinio";
-            detalhes.innerHTML = "<summary>💭 raciocínio</summary><pre></pre>";
-            msg.insertBefore(detalhes, corpoMsg);
-          }
-          detalhes.querySelector("pre").textContent = pensamento;
-          pulsarOrbe(0.02);
-        } else if (ev.tipo === "ferramenta") {
-          definirEstado("ferramenta", (FERRAMENTAS[ev.nome] || `usando ${ev.nome}`) + "…");
-          etiqueta(msg, FERRAMENTAS[ev.nome] || ev.nome, "ferramenta");
-        } else if (ev.tipo === "texto") {
-          if (corpo.dataset.estado !== "falando") definirEstado("falando", "Respondendo…");
-          resposta += ev.texto;
-          corpoMsg.innerHTML = markdown(resposta);
-          pulsarOrbe(0.015 * Math.min(ev.texto.length, 6));
-          rolar();
-        } else if (ev.tipo === "fim") {
-          resposta = ev.texto || resposta;
-          corpoMsg.innerHTML = markdown(resposta || "_(sem resposta)_");
-          mostrarFontes(msg, ev.fontes);
-        } else if (ev.tipo === "erro") {
-          throw new Error(ev.erro);
-        }
+        if (linha) final = tratar(JSON.parse(linha)) || final;
       }
     }
-    msg.classList.remove("digitando");
-    if (vozLigada && resposta) falar(resposta);
-    else definirEstado("parada", "Pronta para conversar");
+    if (final) terminou(final, vozLigada);
+    else pronta();
   } catch (e) {
-    msg.classList.remove("digitando");
-    msg.classList.add("erro");
-    corpoMsg.innerHTML = markdown(`**Não consegui responder.** ${e.message}`);
-    definirEstado("erro", "Algo deu errado");
-    setTimeout(() => definirEstado("parada", "Pronta para conversar"), 4000);
+    terminou(tratar({ tipo: "erro", erro: e.message }), false);
   } finally {
     ocupada = false;
     $("#btn-enviar").disabled = false;
     rolar();
     atualizarStatus();
   }
+}
+
+// ---------------------------------------------------------------- conversas de outros aparelhos (ao vivo)
+let fonteEventos = null, remota = null;
+function conectarEventos() {
+  fonteEventos?.close();
+  fonteEventos = new EventSource(`/api/eventos?senha=${encodeURIComponent(senha)}`);
+  fonteEventos.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.origem === CLIENTE) return; // esta aba já mostrou
+    if (ev.tipo === "usuario") {
+      window.speechSynthesis?.cancel();
+      addUsuario(ev.texto, ev.aparelho);
+      remota = criarResposta(addAstra());
+    } else if (ev.tipo === "nova") {
+      location.reload();
+    } else if (remota) {
+      const r = remota(ev);
+      if (r?.fim) {
+        remota = null;
+        terminou(r, vozLigada && MODO_TV); // na TV, a voz lê também o que foi perguntado em outros aparelhos
+        atualizarStatus();
+      }
+    }
+  };
+  fonteEventos.onopen = () => atualizarStatus();
 }
 
 // ---------------------------------------------------------------- voz (do próprio sistema, offline)
@@ -238,7 +313,7 @@ function vozPtBr() {
     || vozes.find((v) => /pt[-_]BR/i.test(v.lang)) || vozes.find((v) => /^pt/i.test(v.lang));
 }
 function falar(texto) {
-  if (!("speechSynthesis" in window)) return definirEstado("parada", "Pronta para conversar");
+  if (!("speechSynthesis" in window)) return pronta();
   const limpo = texto.replace(/```[\s\S]*?```/g, " (trecho de código) ").replace(/\[\d+\]/g, "")
     .replace(/[*_#`>]/g, "").replace(/\((https?:[^)]+)\)/g, "");
   const u = new SpeechSynthesisUtterance(limpo);
@@ -248,7 +323,7 @@ function falar(texto) {
   u.rate = 1.05;
   u.onstart = () => definirEstado("falando", "Falando…");
   u.onboundary = () => pulsarOrbe(0.07);
-  u.onend = u.onerror = () => definirEstado("parada", "Pronta para conversar");
+  u.onend = u.onerror = () => pronta();
   speechSynthesis.speak(u);
 }
 function atualizarBotaoVoz() {
@@ -257,6 +332,7 @@ function atualizarBotaoVoz() {
 }
 
 // ---------------------------------------------------------------- status
+const trechos = (n) => `${n} ${n === 1 ? "trecho" : "trechos"}`;
 async function atualizarStatus() {
   try {
     const s = await json("/api/estado");
@@ -264,19 +340,21 @@ async function atualizarStatus() {
     $("#nome-boas-vindas") && ($("#nome-boas-vindas").textContent = s.nome);
     document.title = s.nome;
     const sync = s.sincronizando ? " · sincronizando acervo…" : "";
+    const outros = s.aparelhos_conectados > 1 ? ` · ${s.aparelhos_conectados} aparelhos conectados` : "";
     $("#status").textContent = `modelo ${s.modelo} · ${s.acervo_arquivos} arquivos no acervo · ` +
-      `${s.memoria_trechos} trechos aprendidos da internet${sync}`;
-    $("#acervo-pasta").textContent = `Pasta: ${s.acervo_pasta}`;
-    $("#acervo-resumo").textContent = s.sincronizando ? "sincronizando…" :
-      `${s.acervo_arquivos} arquivos · ${trechos(s.acervo_trechos)}` + (s.acervo_pendentes ? ` · ${s.acervo_pendentes} pendentes` : "");
+      `${s.memoria_trechos} trechos aprendidos da internet${outros}${sync}`;
+    if ($("#acervo-pasta")) {
+      $("#acervo-pasta").textContent = `Pasta: ${s.acervo_pasta}`;
+      $("#acervo-resumo").textContent = s.sincronizando ? "sincronizando…" :
+        `${s.acervo_arquivos} arquivos · ${trechos(s.acervo_trechos)}` + (s.acervo_pendentes ? ` · ${s.acervo_pendentes} pendentes` : "");
+    }
     return s;
   } catch (e) {
-    $("#status").textContent = `sem conexão com o servidor (${e.message})`;
+    $("#status").textContent = `sem conexão com a ASTRA (${e.message}). O PC dela está ligado?`;
   }
 }
 
 // ---------------------------------------------------------------- acervo
-const trechos = (n) => `${n} ${n === 1 ? "trecho" : "trechos"}`;
 function tamanho(b) {
   return b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(0)} KB` : `${(b / 1048576).toFixed(1)} MB`;
 }
@@ -286,12 +364,11 @@ async function carregarAcervo() {
   ul.innerHTML = itens.length ? "" : '<li class="vazio">Nenhum arquivo ainda. Arraste alguns aqui em cima.</li>';
   for (const a of itens) {
     const li = document.createElement("li");
-    const href = `/api/acervo/arquivo?caminho=${encodeURIComponent(a.caminho)}&senha=${encodeURIComponent(senha)}`;
     li.innerHTML = `<span>📄</span><a class="nome" target="_blank" rel="noopener"></a>` +
       `<span class="info ${a.indexado ? "" : "pendente"}">${a.indexado ? trechos(a.trechos) : "pendente"} · ${tamanho(a.tamanho)}</span>` +
       `<button title="Apagar do acervo">🗑</button>`;
     li.querySelector(".nome").textContent = a.caminho;
-    li.querySelector(".nome").href = href;
+    li.querySelector(".nome").href = linkArquivo(a.caminho);
     li.querySelector("button").onclick = async () => {
       if (!confirm(`Apagar "${a.caminho}" do acervo? O arquivo será removido da pasta.`)) return;
       await api(`/api/acervo?caminho=${encodeURIComponent(a.caminho)}`, { method: "DELETE" });
@@ -331,10 +408,51 @@ function abrirAcervo(abrir) {
   if (abrir) { carregarAcervo(); atualizarStatus(); }
 }
 
+// ---------------------------------------------------------------- aparelhos (celular e TV)
+async function abrirAparelhos() {
+  const dlg = $("#dlg-aparelhos"), alvo = $("#aparelhos-conteudo");
+  dlg.showModal();
+  alvo.innerHTML = '<p class="vazio">carregando…</p>';
+  let c;
+  try { c = await json("/api/conectar"); } catch (e) { alvo.innerHTML = `<p class="vazio">${escapar(e.message)}</p>`; return; }
+  if (!c.rede_ativa) {
+    alvo.innerHTML = `
+      <p>Agora a ASTRA só aceita conexões deste computador. Para abrir no celular e na TV:</p>
+      <ol class="passos">
+        <li>No <code>config.yaml</code>, escolha uma senha em <code>servidor:</code> → <code>senha: "sua-senha"</code>.</li>
+        <li>Feche a ASTRA e abra de novo com <code>.\\astra.bat servidor --rede</code>.</li>
+        <li>Clique de novo em <strong>📱 Aparelhos</strong>: vai aparecer um QR code.</li>
+      </ol>
+      <p class="dica">Para ela já abrir assim junto com o Windows: <code>.\\astra.bat windows instalar --rede</code>.
+      Na primeira vez, o Windows pergunta se libera o acesso na rede: marque <strong>Redes privadas</strong>.</p>`;
+    return;
+  }
+  if (c.erro) { alvo.innerHTML = `<p>${escapar(c.erro)}</p>`; return; }
+  alvo.innerHTML = `
+    <div class="qr-area">
+      <div class="qr">${c.qr}</div>
+      <div>
+        <h3>Celular ou tablet</h3>
+        <p>Aponte a câmera para o QR code${c.senha_no_qr ? " (a senha já vai junto)" : ""}.
+           Ou digite no navegador:<br><code class="url"></code></p>
+        <p class="dica"><strong>Virar app:</strong> no Android, menu ⋮ → <em>Adicionar à tela inicial</em>.
+           No iPhone, Safari → <em>Compartilhar</em> → <em>Adicionar à Tela de Início</em>.</p>
+      </div>
+    </div>
+    <h3>📺 TV</h3>
+    <p>Abra o navegador da TV (Samsung: <em>Internet</em>; LG: <em>Navegador da Web</em>; Android/Google TV:
+       um navegador como o <em>TV Bro</em>) e digite:<br><code class="url-tv"></code></p>
+    <p class="dica">Na TV, a conversa aparece em letras grandes e ao vivo. Pergunte pelo celular e veja a resposta no telão.
+       Ligue a <strong>🔊 Voz</strong> na TV para ela falar pelas caixas de som.</p>
+    <p class="dica">Os aparelhos precisam estar no mesmo Wi-Fi que este PC.</p>`;
+  alvo.querySelector(".url").textContent = c.url;
+  alvo.querySelector(".url-tv").textContent = c.url_tv;
+}
+
 // ---------------------------------------------------------------- estrelas do fundo
 function estrelas() {
   const c = $("#estrelas"), g = c.getContext("2d");
-  const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches || MODO_TV; // TVs têm processador fraco
   let pts = [];
   function montar() {
     c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
@@ -361,15 +479,23 @@ function estrelas() {
 async function iniciar() {
   estrelas();
   atualizarBotaoVoz();
-  const info = await (await fetch("/api/info")).json();
-  if (info.precisa_senha && !senha) await pedirSenha();
+  pronta();
+  try {
+    const info = await (await fetch("/api/info")).json();
+    if (info.precisa_senha && !senha) await pedirSenha();
+  } catch { /* sem servidor: atualizarStatus avisa */ }
   const s = await atualizarStatus();
-  for (const m of await json("/api/historico")) {
-    if (m.role === "user") addUsuario(m.content); else addAstra(m.content);
-  }
+  try {
+    for (const m of await json("/api/historico")) {
+      if (m.role === "user") addUsuario(m.content); else addAstra(m.content);
+    }
+  } catch {}
+  conectarEventos();
   if (s?.sincronizando) {
     const t = setInterval(async () => { const e = await atualizarStatus(); if (!e?.sincronizando) clearInterval(t); }, 2500);
   }
+  // app instalável (só funciona em endereço seguro: localhost no PC ou https)
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 
 const caixa = $("#texto");
@@ -381,33 +507,44 @@ caixa.addEventListener("input", () => { caixa.style.height = "auto"; caixa.style
 document.querySelectorAll(".sugestao").forEach((b) => (b.onclick = () => enviar(b.textContent)));
 $("#btn-nova").onclick = async () => {
   await api("/api/nova", { method: "POST" });
-  speechSynthesis?.cancel();
+  window.speechSynthesis?.cancel();
   location.reload();
 };
 $("#btn-voz").onclick = () => {
   vozLigada = !vozLigada;
-  localStorage.setItem("astra-voz", vozLigada ? "1" : "0");
-  if (!vozLigada) speechSynthesis?.cancel();
+  localStorage.setItem(MODO_TV ? "astra-voz-tv" : "astra-voz", vozLigada ? "1" : "0");
+  if (!vozLigada) window.speechSynthesis?.cancel();
+  else if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance("")); // libera o áudio (celular/TV)
   atualizarBotaoVoz();
 };
-$("#btn-acervo").onclick = () => abrirAcervo($("#painel-acervo").hidden);
-$("#btn-fechar-acervo").onclick = () => abrirAcervo(false);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirAcervo(false); });
-$("#arquivo").onchange = (e) => { enviarArquivos([...e.target.files]); e.target.value = ""; };
-const soltar = $("#soltar");
-["dragenter", "dragover"].forEach((t) => soltar.addEventListener(t, (e) => { e.preventDefault(); soltar.classList.add("ativo"); }));
-["dragleave", "drop"].forEach((t) => soltar.addEventListener(t, (e) => { e.preventDefault(); soltar.classList.remove("ativo"); }));
-soltar.addEventListener("drop", (e) => enviarArquivos([...e.dataTransfer.files]));
-let tempoBusca;
-$("#busca").addEventListener("input", (e) => { clearTimeout(tempoBusca); tempoBusca = setTimeout(() => buscarAcervo(e.target.value), 350); });
-$("#form-busca").onsubmit = (e) => { e.preventDefault(); buscarAcervo($("#busca").value); };
-$("#btn-sync").onclick = async () => {
-  await json("/api/acervo/sincronizar", { method: "POST" });
-  const t = setInterval(async () => {
-    const s = await atualizarStatus();
-    if (!s?.sincronizando) { clearInterval(t); carregarAcervo(); }
-  }, 1500);
-};
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
+
+if (!MODO_TV) {
+  $("#btn-acervo").onclick = () => abrirAcervo($("#painel-acervo").hidden);
+  $("#btn-fechar-acervo").onclick = () => abrirAcervo(false);
+  $("#btn-aparelhos").onclick = abrirAparelhos;
+  $("#btn-fechar-aparelhos").onclick = () => $("#dlg-aparelhos").close();
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirAcervo(false); });
+  $("#arquivo").onchange = (e) => { enviarArquivos([...e.target.files]); e.target.value = ""; };
+  const soltar = $("#soltar");
+  ["dragenter", "dragover"].forEach((t) => soltar.addEventListener(t, (e) => { e.preventDefault(); soltar.classList.add("ativo"); }));
+  ["dragleave", "drop"].forEach((t) => soltar.addEventListener(t, (e) => { e.preventDefault(); soltar.classList.remove("ativo"); }));
+  soltar.addEventListener("drop", (e) => enviarArquivos([...e.dataTransfer.files]));
+  let tempoBusca;
+  $("#busca").addEventListener("input", (e) => { clearTimeout(tempoBusca); tempoBusca = setTimeout(() => buscarAcervo(e.target.value), 350); });
+  $("#form-busca").onsubmit = (e) => { e.preventDefault(); buscarAcervo($("#busca").value); };
+  $("#btn-sync").onclick = async () => {
+    await json("/api/acervo/sincronizar", { method: "POST" });
+    const t = setInterval(async () => {
+      const s = await atualizarStatus();
+      if (!s?.sincronizando) { clearInterval(t); carregarAcervo(); }
+    }, 1500);
+  };
+} else {
+  $("#btn-tela-cheia").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+}
 
 iniciar();

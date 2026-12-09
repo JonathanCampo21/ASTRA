@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASTRA · TV</title>
+  <meta name="theme-color" content="#070912">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/web/icones/icone-192.png">
+  <link rel="stylesheet" href="/web/estilo.css">
+</head>
+<body data-estado="parada" data-humor="neutro" data-modo="tv">
+  <canvas id="estrelas" aria-hidden="true"></canvas>
+
+  <header class="topo">
+    <div class="marca"><span class="marca-ponto"></span><strong id="nome">ASTRA</strong></div>
+    <div class="status" id="status">conectando…</div>
+    <nav class="acoes">
+      <button id="btn-voz" class="botao" aria-pressed="false">🔈 Voz</button>
+      <button id="btn-tela-cheia" class="botao">⛶ Tela cheia</button>
+      <button id="btn-nova" class="botao">＋ Nova</button>
+    </nav>
+  </header>
+
+  <main class="palco">
+    <section class="presenca" aria-live="polite">
+      <div class="orbe-area">
+        <div class="anel anel-1"></div>
+        <div class="anel anel-2"></div>
+        <div class="orbe" id="orbe"><div class="orbe-brilho"></div></div>
+      </div>
+      <p class="estado-texto" id="estado-texto"></p>
+      <p class="humor-texto" id="humor-texto"></p>
+    </section>
+
+    <section class="conversa">
+      <div class="mensagens" id="mensagens" role="log" aria-live="polite">
+        <div class="boas-vindas" id="boas-vindas">
+          <h1>Oi! Eu sou a <span id="nome-boas-vindas">ASTRA</span>.</h1>
+          <p>Pergunte pelo celular ou pelo computador: a conversa aparece aqui, ao vivo.
+             Ou escreva com o controle remoto aqui embaixo.</p>
+        </div>
+      </div>
+      <form class="entrada" id="form">
+        <textarea id="texto" rows="1" placeholder="Escreva para a ASTRA…" autocomplete="off"></textarea>
+        <button type="submit" class="enviar" id="btn-enviar" aria-label="Enviar">➤</button>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="dlg-senha">
+    <form method="dialog" id="form-senha">
+      <h2>Senha da ASTRA</h2>
+      <p>Digite a senha definida no config.yaml do computador.</p>
+      <input type="password" id="senha" required autofocus>
+      <button class="botao destaque">Entrar</button>
+    </form>
+  </dialog>
+
+  <script src="/web/app.js"></script>
+</body>
+</html>

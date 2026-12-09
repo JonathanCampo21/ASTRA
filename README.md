@@ -24,6 +24,7 @@ Nada sai do seu PC, exceto as buscas na web.
 | Recurso | Como funciona |
 |---|---|
 | **Interface visual** | `servidor` abre a ASTRA no navegador: um orbe animado que muda de cor com o seu humor e reage quando ela pensa, usa ferramentas e fala. Mostra fontes, raciocínio e pode ler as respostas em voz alta. |
+| **Computador, celular e TV** | A ASTRA roda no PC e abre em qualquer aparelho da casa pelo navegador: QR code para o celular, **modo TV** com letras grandes e a mesma conversa ao vivo em todos. No PC ela vira app com ícone próprio e pode iniciar junto com o Windows. |
 | **Acervo (seus documentos)** | Uma pasta (no PC, em outro disco ou na rede) com PDFs, Word, planilhas, textos... Ela lê tudo, busca ali sempre que a pergunta tem a ver e cita o arquivo. Dá para enviar arquivos pela interface e pedir para ela anotar coisas. |
 | **Aprende com a internet** | `aprender` pesquisa cada tema do `config.yaml`, baixa as páginas, extrai só o texto útil e guarda na memória. `auto` repete isso de tempos em tempos. |
 | **Memória de longo prazo (RAG)** | Cada resposta consulta a memória e cita as fontes como [1], [2]. |
@@ -51,7 +52,9 @@ Nada sai do seu PC, exceto as buscas na web.
 - **Imagens, microfone e geração de imagem** ainda não estão aqui (próximos passos naturais:
   modelos de visão como `gemma3`/`qwen2.5vl`, Whisper para ouvir, Stable Diffusion para imagens).
   A voz da interface usa as vozes do próprio sistema.
-- **A interface é para uma pessoa**: quem abrir a página no mesmo servidor vê a mesma conversa.
+- **A conversa é uma só para a casa toda**: todos os aparelhos conectados veem a mesma conversa.
+  Ela é pensada para uma pessoa (ou uma família), não para vários usuários separados.
+- **O PC precisa estar ligado** para os outros aparelhos usarem a ASTRA.
 - **Respeite os sites**: a coleta obedece ao `robots.txt` e faz pausas entre páginas. Não use
   para copiar conteúdo protegido.
 
@@ -176,9 +179,65 @@ Abre `http://localhost:8800` no navegador. Lá você tem:
 - **🔊 Voz**: lê as respostas em voz alta com a voz do próprio Windows (offline).
 - **🗂 Acervo**: arraste arquivos, veja o que está indexado, busque e apague.
 
-**Usar pelo celular ou por outro PC da casa**: no `config.yaml`, ponha uma senha em
-`servidor.senha` e rode `astra servidor --rede`. Abra no celular `http://IP-DO-PC:8800`
-(o IP aparece com `ipconfig`). Sem senha, a ASTRA se recusa a abrir para a rede.
+## Computador, celular e TV
+
+A ASTRA roda no seu PC. Os outros aparelhos da casa abrem ela pelo navegador, sem instalar nada,
+e **todos veem a mesma conversa ao vivo**: pergunte pelo celular e a resposta aparece na TV.
+
+### No computador
+
+- **Como app**: no Edge ou no Chrome, com a ASTRA aberta, clique no ícone de instalar na barra de
+  endereço (ou menu ⋯ → *Aplicativos* → *Instalar*). Ela ganha janela e ícone próprios.
+- **Iniciar junto com o Windows**:
+
+  ```powershell
+  .\astra.bat windows instalar          # só neste PC
+  .\astra.bat windows instalar --rede   # já aberta para celular e TV (precisa de senha)
+  .\astra.bat windows remover           # desfaz
+  ```
+
+  Ela passa a rodar escondida (sem janela preta) quando você entra no Windows, e aparece um
+  atalho **ASTRA** na área de trabalho. O registro fica em `data/servidor.log`.
+
+### Liberar para a rede da casa (uma vez)
+
+1. No `config.yaml`, escolha uma senha:
+
+   ```yaml
+   servidor:
+     senha: "uma-senha-sua"
+   ```
+
+2. Abra com `.\astra.bat servidor --rede` (ou use `windows instalar --rede`).
+3. Na primeira vez, o Windows pergunta se libera o acesso: marque **Redes privadas**.
+
+Sem senha, a ASTRA se recusa a abrir para a rede.
+
+### No celular
+
+Na interface do PC, clique em **📱 Aparelhos** e aponte a câmera do celular para o QR code:
+ele já entra com a senha. Para virar app: no Android, menu ⋮ → *Adicionar à tela inicial*;
+no iPhone, Safari → *Compartilhar* → *Adicionar à Tela de Início*.
+Para falar em vez de digitar, use o microfone do próprio teclado do celular.
+
+### Na TV
+
+Abra o navegador da TV e digite o endereço que aparece em **📱 Aparelhos**, terminando em `/tv`
+(ex.: `http://192.168.0.10:8800/tv`).
+
+- **Samsung**: app *Internet*. **LG**: *Navegador da Web*.
+- **Android TV / Google TV / Fire TV**: instale um navegador, como o *TV Bro* ou o *Silk*.
+- O modo TV mostra o orbe grande e a conversa em letras grandes. Dá para usar com o controle
+  remoto, mas o mais prático é perguntar pelo celular e ver a resposta no telão.
+- Ligue **🔊 Voz** na TV para ela ler as respostas pelas caixas de som da TV.
+
+### Fora de casa (opcional)
+
+Para usar a ASTRA na rua sem abrir portas no roteador, use o [Tailscale](https://tailscale.com)
+(gratuito para uso pessoal): instale no PC e no celular e entre com a mesma conta. Com
+`tailscale serve 8800` no PC, você ganha um endereço `https://` que funciona de qualquer lugar,
+e no celular ela vira um app completo. **Não** redirecione a porta 8800 no roteador: a ASTRA
+não foi feita para ficar exposta na internet.
 
 ## Acervo: seus documentos
 
@@ -245,7 +304,9 @@ astra/                código
   ferramentas.py      ferramentas e sistema de plugins
   acervo.py           leitura e indexação dos seus documentos
   servidor.py         servidor web local (interface e API)
-  web/                a interface visual (HTML, CSS e JavaScript, sem internet)
+  web/                a interface visual (HTML, CSS e JavaScript, sem internet) e o modo TV
+  rede.py             endereço na rede e QR code
+  sistema.py          iniciar com o Windows e atalho
   dataset.py, finetune.py
 plugins/              suas ferramentas extras
 data/                 tudo que ela aprende (apague para "zerar" a ASTRA)
@@ -269,6 +330,6 @@ workspace/            única pasta onde ela pode ler/escrever arquivos
 
 ## Próximos passos sugeridos
 
-Falar com ela pelo microfone (Whisper local), ler PDFs escaneados (OCR), visão (modelos multimodais),
+Falar com ela pelo microfone no PC (Whisper local), ler PDFs escaneados (OCR), visão (modelos multimodais),
 agendador do sistema (Agendador de Tarefas do Windows / cron) para o modo `auto`, e
 avaliação automática da qualidade das respostas.

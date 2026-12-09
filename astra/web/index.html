@@ -4,10 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ASTRA</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='%237c9cff'/></svg>">
+  <meta name="theme-color" content="#070912">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ASTRA">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/web/icones/icone-192.png">
+  <link rel="apple-touch-icon" href="/web/icones/apple-touch-icon.png">
   <link rel="stylesheet" href="/web/estilo.css">
 </head>
-<body data-estado="parada" data-humor="neutro">
+<body data-estado="parada" data-humor="neutro" data-modo="normal">
   <canvas id="estrelas" aria-hidden="true"></canvas>
 
   <header class="topo">
@@ -15,6 +22,7 @@
     <div class="status" id="status">conectando…</div>
     <nav class="acoes">
       <button id="btn-voz" class="botao" aria-pressed="false" title="Ler as respostas em voz alta">🔈 Voz</button>
+      <button id="btn-aparelhos" class="botao" title="Abrir a ASTRA no celular ou na TV">📱 Aparelhos</button>
       <button id="btn-nova" class="botao" title="Começar uma conversa nova">＋ Nova conversa</button>
       <button id="btn-acervo" class="botao destaque" aria-expanded="false" aria-controls="painel-acervo">🗂 Acervo</button>
     </nav>
@@ -76,6 +84,14 @@
 
     <ul class="lista-arquivos" id="lista-arquivos"></ul>
   </aside>
+
+  <dialog id="dlg-aparelhos" class="aparelhos">
+    <div class="painel-topo">
+      <h2>📱 Usar em outros aparelhos</h2>
+      <button class="fechar" id="btn-fechar-aparelhos" aria-label="Fechar">✕</button>
+    </div>
+    <div id="aparelhos-conteudo"><p class="vazio">carregando…</p></div>
+  </dialog>
 
   <dialog id="dlg-senha">
     <form method="dialog" id="form-senha">
