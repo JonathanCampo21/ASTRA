@@ -26,8 +26,13 @@ def executavel() -> str | None:
     return None
 
 
-def _rodar(exe: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([exe, *args], capture_output=True, text=True, timeout=60)
+def _rodar(exe: str, *args: str, timeout: int = 60) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run([exe, *args], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as e:  # o Tailscale fica esperando: quase sempre é o HTTPS desligado no painel
+        saida = (e.stdout or b"") + (e.stderr or b"")
+        texto = saida.decode(errors="replace") if isinstance(saida, bytes) else str(saida)
+        return subprocess.CompletedProcess([exe, *args], 1, "", texto or "O Tailscale não respondeu.")
 
 
 def estado(exe: str) -> dict:
@@ -42,7 +47,7 @@ def estado(exe: str) -> dict:
 
 
 def ligar(exe: str, porta: int) -> subprocess.CompletedProcess:
-    return _rodar(exe, "serve", "--bg", str(porta))
+    return _rodar(exe, "serve", "--bg", str(porta), timeout=25)
 
 
 def desligar(exe: str) -> subprocess.CompletedProcess:
