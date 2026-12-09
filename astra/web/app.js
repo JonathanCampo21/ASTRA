@@ -35,7 +35,7 @@ let ocupada = false;
 
 // ---------------------------------------------------------------- API
 async function api(caminho, opcoes = {}) {
-  opcoes.headers = { ...(opcoes.headers || {}), "x-astra-senha": senha, "x-astra-cliente": CLIENTE };
+  opcoes.headers = { ...(opcoes.headers || {}), "x-astra-senha": encodeURIComponent(senha), "x-astra-cliente": CLIENTE };
   const r = await fetch(caminho, opcoes);
   if (r.status === 401) { await pedirSenha(); return api(caminho, opcoes); }
   if (!r.ok) {
@@ -67,6 +67,7 @@ function pedirSenha() {
 // ---------------------------------------------------------------- estado visual
 function definirEstado(estado, texto) {
   corpo.dataset.estado = estado;
+  if (window.Neural && corpo.classList.contains("com-rede")) Neural.estado(estado);
   $("#estado-texto").textContent = texto;
 }
 function pronta() { definirEstado("parada", MODO_TV ? "Pergunte pelo celular, pelo PC ou aqui mesmo" : "Pronta para conversar"); }
@@ -77,6 +78,7 @@ function definirHumor(humor) {
 }
 let decaimento;
 function pulsarOrbe(forca = 0.06) {
+  if (window.Neural && corpo.classList.contains("com-rede")) Neural.pulso(forca);
   const orbe = $("#orbe");
   orbe.style.setProperty("--escala", (1 + Math.min(forca, 0.12)).toFixed(3));
   clearTimeout(decaimento);
@@ -492,6 +494,13 @@ function estrelas() {
 // ---------------------------------------------------------------- início
 async function iniciar() {
   estrelas();
+  try { // rede neural 3D no lugar do orbe; se falhar, o orbe de CSS continua
+    const cerebro = $("#cerebro");
+    if (window.Neural && cerebro && cerebro.getContext) {
+      Neural.iniciar(cerebro, { leve: MODO_TV });
+      corpo.classList.add("com-rede");
+    }
+  } catch (e) { console.warn("rede neural indisponível", e); }
   atualizarBotaoVoz();
   pronta();
   try {

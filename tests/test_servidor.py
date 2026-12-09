@@ -122,6 +122,13 @@ def test_senha(tmp_path):
     assert c.get("/api/acervo", params={"senha": "segredo"}).status_code == 200
 
 
+def test_senha_com_acento(tmp_path):
+    a, c = montar(tmp_path, 'servidor:\n  senha: "coração"\n')
+    assert c.get("/api/estado", params={"senha": "coracao"}).status_code == 401
+    assert c.get("/api/estado", params={"senha": "coração"}).status_code == 200
+    assert c.get("/api/estado", headers={"x-astra-senha": "cora%C3%A7%C3%A3o"}).status_code == 200
+
+
 def test_rede_sem_senha_recusa(tmp_path):
     a, _ = montar(tmp_path)
     with pytest.raises(SystemExit, match="senha"):
