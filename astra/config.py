@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
+import re
 from typing import Any
 
 import yaml
@@ -87,6 +88,30 @@ def _mesclar(base: dict, extra: dict) -> dict:
     return out
 
 
+_CAMINHO_ENTRE_ASPAS = re.compile(r'^(\s*[\w.-]+:\s*)"((?:[A-Za-z]:)?\\[^"]*|[A-Za-z]:\\[^"]*)"(\s*(?:#.*)?)$')
+
+
+def _ler_texto_config(p: Path) -> str:
+    """O Bloco de Notas pode salvar com BOM ou em ANSI (acentos no caminho): aceita os dois."""
+    bruto = p.read_bytes()
+    try:
+        return bruto.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return bruto.decode("cp1252")
+
+
+def _caminhos_windows(texto: str) -> str:
+    """O "Copiar como caminho" do Windows põe aspas duplas, e dentro delas a barra invertida vira
+    código de escape no YAML (quebra o arquivo). Troca por aspas simples, onde ela vale como está."""
+    linhas = []
+    for linha in texto.splitlines():
+        m = _CAMINHO_ENTRE_ASPAS.match(linha)
+        if m:
+            linha = f"{m.group(1)}'{m.group(2).replace(chr(39), chr(39) * 2)}'{m.group(3)}"
+        linhas.append(linha)
+    return "\n".join(linhas)
+
+
 class Config:
     def __init__(self, dados: dict, caminho: Path | None = None):
         self.dados = _mesclar(PADROES, dados)
@@ -98,7 +123,7 @@ class Config:
         p = Path(caminho) if caminho else RAIZ / "config.yaml"
         dados = {}
         if p.exists():
-            dados = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+            dados = yaml.safe_load(_caminhos_windows(_ler_texto_config(p))) or {}
         return cls(dados, p)
 
     def get(self, chave: str, padrao: Any = None) -> Any:

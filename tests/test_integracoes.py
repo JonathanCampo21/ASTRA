@@ -218,3 +218,21 @@ def test_remoto_le_o_endereco(monkeypatch):
     assert remoto.estado("tailscale")["endereco"] == "https://meu-pc.tail1234.ts.net"
     remoto.ligar("tailscale", 8800)
     assert ("serve", "--bg", "8800") in chamadas
+
+
+# ------------------------------------------------------------ config escrita no Windows
+def test_caminho_copiado_do_explorador(tmp_path):
+    from astra.config import Config
+    arq = tmp_path / "config.yaml"
+    arq.write_bytes('obsidian:\n  vault: "C:\\Users\\Jonathan\\Documents\\Cofre Pessoal"   # copiado do Explorador\n'
+                    "acervo:\n  pasta: C:\\Users\\Jonathan\\Acervo\n".encode("utf-8-sig"))
+    c = Config.carregar(arq)
+    assert c["obsidian"]["vault"] == "C:\\Users\\Jonathan\\Documents\\Cofre Pessoal"
+    assert c["acervo"]["pasta"] == "C:\\Users\\Jonathan\\Acervo"
+
+
+def test_config_salva_em_ansi(tmp_path):
+    from astra.config import Config
+    arq = tmp_path / "config.yaml"
+    arq.write_bytes('obsidian:\n  vault: "C:\\Users\\João\\Cofre"\n'.encode("cp1252"))
+    assert Config.carregar(arq)["obsidian"]["vault"] == "C:\\Users\\João\\Cofre"
