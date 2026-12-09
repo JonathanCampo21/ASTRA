@@ -21,7 +21,7 @@ class LLMFalso:
                     "complexidade": "simples", "precisa_informacao_atual": False}
         return {"fatos_novos": ["Gosta de astronomia"], "preferencias_estilo": []}
 
-    def conversar(self, msgs, ferramentas=None, pensar=False, ao_escrever=None, ao_pensar=None):
+    def conversar(self, msgs, ferramentas=None, pensar=False, ao_escrever=None, ao_pensar=None, ao_corrigir=None):
         self.chamadas += 1
         self.ultimas_msgs = msgs
         if self.chamadas == 1:

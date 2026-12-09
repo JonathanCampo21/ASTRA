@@ -106,7 +106,8 @@ class Astra:
     def responder(self, pergunta: str, ao_escrever: Callable[[str], None] | None = None,
                   ao_pensar: Callable[[str], None] | None = None,
                   ao_usar_ferramenta: Callable[[str, dict], None] | None = None,
-                  ao_ler: Callable[[humor.Leitura, list[Trecho]], None] | None = None) -> RespostaAstra:
+                  ao_ler: Callable[[humor.Leitura, list[Trecho]], None] | None = None,
+                  ao_corrigir: Callable[[str, str], None] | None = None) -> RespostaAstra:
         conv = self.cfg["conversa"]
         leitura = humor.analisar(self.llm if conv["analisar_humor"] else None, pergunta)
         trechos = self.buscar_conhecimento(pergunta)
@@ -122,7 +123,7 @@ class Astra:
         esquemas = F.esquemas_ativos(self.cfg.dados)
         for passo in range(conv["max_passos_ferramentas"] + 1):
             ultima = passo == conv["max_passos_ferramentas"]
-            r = self.llm.conversar(msgs, None if ultima else esquemas, pensar, ao_escrever, ao_pensar)
+            r = self.llm.conversar(msgs, None if ultima else esquemas, pensar, ao_escrever, ao_pensar, ao_corrigir)
             resultado.pensamento += r.pensamento
             if not r.chamadas:
                 resultado.texto = r.texto

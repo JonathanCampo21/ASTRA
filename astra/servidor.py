@@ -222,6 +222,7 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
                         texto,
                         ao_escrever=lambda t: enviar({"tipo": "texto", "texto": t}),
                         ao_pensar=lambda t: enviar({"tipo": "pensamento", "texto": t}),
+                        ao_corrigir=lambda p, t: enviar({"tipo": "corrigir", "pensamento": p, "texto": t}),
                         ao_usar_ferramenta=lambda n, a: enviar({"tipo": "ferramenta", "nome": n, "argumentos": a}),
                         ao_ler=lambda l, tr: enviar({
                             "tipo": "leitura", "humor": l.humor, "intensidade": l.intensidade,

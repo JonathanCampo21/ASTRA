@@ -30,6 +30,7 @@ class ClienteFalso:
 def _llm(cliente):
     llm = LLM.__new__(LLM)
     llm.cliente, llm.modelo, llm.opcoes = cliente, "x", {}
+    llm.sempre_pensa = False
     return llm
 
 
@@ -108,3 +109,72 @@ def test_progresso_legivel():
     vistos = []
     llm.baixar_modelo("qwen3:4b", progresso=vistos.append)
     assert vistos == ["pulling manifest", "baixando 1.25 de 2.50 GB (50%)", "success"]
+
+
+# ---------- rascunho do modelo (<think>) não pode aparecer como resposta ----------
+from astra.llm import FiltroPensamento
+
+
+def _filtrar(pedacos):
+    f = FiltroPensamento()
+    pensou, escreveu = "", ""
+    for p in pedacos:
+        np_, nt = f.adicionar(p)
+        pensou += np_
+        escreveu += nt
+    return f, pensou, escreveu
+
+
+def test_filtro_think_completo():
+    f, pensou, escreveu = _filtrar(["<thi", "nk>\nO usuário disse oi.", " Vou responder.</th", "ink>\n\nOi! ", "Tudo bem?"])
+    assert escreveu == "Oi! Tudo bem?" and "O usuário disse oi" in pensou
+    assert not f.vazou and f.final() == ("O usuário disse oi. Vou responder.", "Oi! Tudo bem?")
+
+
+def test_filtro_rascunho_sem_abertura_vaza_e_e_corrigido():
+    # o que aconteceu de verdade com o qwen3:4b: rascunho sem <think>, só o </think> no fim
+    f, _, escreveu = _filtrar(["Okay, the user said oi.", " I should answer.\n</think>\n\n", "Oi! Tudo bem aqui."])
+    assert f.vazou  # a tela mostrou rascunho e precisa ser corrigida
+    assert f.final() == ("Okay, the user said oi. I should answer.", "Oi! Tudo bem aqui.")
+
+
+def test_filtro_sem_rascunho():
+    f, pensou, escreveu = _filtrar(["Oi", "! Tudo ", "bem?"])
+    assert escreveu == "Oi! Tudo bem?" and pensou == "" and not f.vazou
+    assert f.final() == ("", "Oi! Tudo bem?")
+
+
+class ClienteRascunho:
+    """Modelo 'thinking' que ignora think=False (como o qwen3:4b atual)."""
+
+    def __init__(self):
+        self.pedidos = []
+
+    def chat(self, **kw):
+        self.pedidos.append(kw)
+
+        def g():
+            from types import SimpleNamespace as N
+            if kw.get("think"):
+                yield N(message=N(content="", thinking="pensando certinho", tool_calls=None))
+                yield N(message=N(content="Oi!", thinking=None, tool_calls=None))
+            else:
+                for c in ("The user said hi.", "\n</think>\n\n", "Oi!"):
+                    yield N(message=N(content=c, thinking=None, tool_calls=None))
+        return g()
+
+
+def test_modelo_que_sempre_pensa():
+    c = ClienteRascunho()
+    llm = _llm(c)
+    llm.sempre_pensa = False
+    escrito, correcoes = [], []
+    r = llm.conversar([{"role": "user", "content": "oi"}], pensar=False,
+                      ao_escrever=escrito.append, ao_corrigir=lambda p, t: correcoes.append((p, t)))
+    assert r.texto == "Oi!" and "The user said hi." in r.pensamento
+    assert correcoes == [("The user said hi.", "")]  # a tela foi avisada para trocar o rascunho
+    assert llm.sempre_pensa
+    # da segunda vez em diante pede think=True e o Ollama separa sozinho: nada vaza
+    escrito.clear()
+    r = llm.conversar([{"role": "user", "content": "oi"}], pensar=False, ao_escrever=escrito.append)
+    assert c.pedidos[-1]["think"] is True and r.texto == "Oi!" and "".join(escrito) == "Oi!"

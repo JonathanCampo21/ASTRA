@@ -25,7 +25,7 @@ class LLMFalso:
         return {"humor": "alegre", "intensidade": 0.8, "intencao": "pergunta_factual",
                 "complexidade": "simples", "precisa_informacao_atual": False}
 
-    def conversar(self, msgs, ferramentas=None, pensar=False, ao_escrever=None, ao_pensar=None):
+    def conversar(self, msgs, ferramentas=None, pensar=False, ao_escrever=None, ao_pensar=None, ao_corrigir=None):
         if self.falhar:
             raise RuntimeError("model 'qwen3:8b' not found")
         self.chamadas += 1

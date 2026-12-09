@@ -19,9 +19,9 @@ class Perfil:
 PERFIS: dict[str, Perfil] = {
     "cpu": Perfil("cpu", 0, "qwen3:1.7b", "unsloth/Qwen3-1.7B",
                   "Sem GPU: modelo pequeno, roda na CPU (precisa ~4 GB de RAM livre)."),
-    "4gb": Perfil("4gb", 4, "qwen3:4b", "unsloth/Qwen3-4B",
+    "4gb": Perfil("4gb", 4, "qwen3:4b-instruct-2507-q4_K_M", "unsloth/Qwen3-4B",
                   "GPUs de entrada (GTX 1650, RTX 3050 4GB)."),
-    "6gb": Perfil("6gb", 6, "qwen3:4b", "unsloth/Qwen3-4B",
+    "6gb": Perfil("6gb", 6, "qwen3:4b-instruct-2507-q4_K_M", "unsloth/Qwen3-4B",
                   "RTX 2060, RTX 3050 6GB. Folga para contexto maior."),
     "8gb": Perfil("8gb", 8, "qwen3:8b", "unsloth/Qwen3-8B",
                   "RTX 3060 Ti, 3070, 4060. Bom equilíbrio."),
@@ -33,6 +33,7 @@ PERFIS: dict[str, Perfil] = {
                    "RTX 3090/4090. Modelo MoE de 30B (fine-tuning usa o 14B)."),
 }
 
+# 4b: a versão "instruct-2507" responde direto; o "qwen3:4b" atual pensa sempre (mais lento).
 # Alternativas que também funcionam: llama3.1:8b, mistral:7b, gemma3:4b/12b/27b
 
 

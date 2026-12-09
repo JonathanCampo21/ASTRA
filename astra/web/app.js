@@ -207,6 +207,20 @@ function criarResposta(msg) {
       }
       detalhes.querySelector("pre").textContent = pensamento;
       pulsarOrbe(0.02);
+    } else if (ev.tipo === "corrigir") {
+      // o modelo escreveu o rascunho sem avisar: vai para o "raciocínio" e a resposta recomeça
+      pensamento = ev.pensamento || "";
+      resposta = ev.texto || "";
+      if (pensamento) {
+        if (!detalhes) {
+          detalhes = document.createElement("details");
+          detalhes.className = "raciocinio";
+          detalhes.innerHTML = "<summary>💭 raciocínio</summary><pre></pre>";
+          msg.insertBefore(detalhes, corpoMsg);
+        }
+        detalhes.querySelector("pre").textContent = pensamento;
+      }
+      corpoMsg.innerHTML = markdown(resposta);
     } else if (ev.tipo === "ferramenta") {
       definirEstado("ferramenta", (FERRAMENTAS[ev.nome] || `usando ${ev.nome}`) + "…");
       etiqueta(msg, FERRAMENTAS[ev.nome] || ev.nome, "ferramenta");

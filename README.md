@@ -72,12 +72,16 @@ O `perfil: auto` detecta sua GPU NVIDIA e escolhe sozinho. Para escolher na mão
 | perfil | VRAM | modelo | exemplos de placa |
 |---|---|---|---|
 | `cpu` | sem GPU | `qwen3:1.7b` | qualquer PC (lento) |
-| `4gb` | 4 GB | `qwen3:4b` | GTX 1650, RTX 3050 4GB |
-| `6gb` | 6 GB | `qwen3:4b` | RTX 2060, 3050 6GB |
+| `4gb` | 4 GB | `qwen3:4b-instruct-2507-q4_K_M` | GTX 1650, RTX 3050 4GB |
+| `6gb` | 6 GB | `qwen3:4b-instruct-2507-q4_K_M` | RTX 2060, 3050 6GB |
 | `8gb` | 8 GB | `qwen3:8b` | RTX 3060 Ti, 3070, 4060 |
 | `12gb` | 12 GB | `qwen3:14b` | RTX 3060 12GB, 4070 |
 | `16gb` | 16 GB | `qwen3:14b` | RTX 4060 Ti 16GB, 4080 |
 | `24gb` | 24 GB+ | `qwen3:30b` | RTX 3090, 4090 |
+
+Nos perfis de 4 e 6 GB usamos a versão *instruct* do Qwen3 4B, que responde direto. O `qwen3:4b`
+comum pensa sempre antes de responder (mais lento); se usar ele, a ASTRA esconde esse rascunho em
+"💭 raciocínio".
 
 Quer outro modelo? Ponha em `modelo_chat`, por exemplo `llama3.1:8b`, `mistral:7b` ou `gemma3:12b`.
 Para usar ferramentas, prefira modelos com suporte a *tools* (Qwen3, Llama 3.1+, Mistral).
