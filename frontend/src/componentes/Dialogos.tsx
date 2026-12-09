@@ -65,13 +65,13 @@ export function DialogoAparelhos({ aberto, aoFechar }: { aberto: boolean; aoFech
             No iPhone, Safari → <em>Compartilhar</em> → <em>Adicionar à Tela de Início</em>.</p>
         </div>
       </div>
-      <h3>📺 TV</h3>
+      <h3>TV</h3>
       <p>Abra o navegador da TV (Samsung: <em>Internet</em>; LG: <em>Navegador da Web</em>; Android/Google TV:
         um navegador como o <em>TV Bro</em>) e digite:<br /><code className="url-tv">{c.url_tv}</code></p>
       <p className="dica">Na TV, a conversa aparece em letras grandes e ao vivo. Pergunte pelo celular e veja a resposta no telão.
         Ligue a <strong>Voz</strong> na TV para ela falar pelas caixas de som.</p>
       <p className="dica">Os aparelhos precisam estar no mesmo Wi-Fi que este PC.</p>
-      <h3>🌍 Fora de casa</h3>
+      <h3>Fora de casa</h3>
       <p className="dica">Instale o <strong>Tailscale</strong> (grátis) neste PC e no celular, entre com a mesma conta nos dois e rode
         <code>.\astra.bat remoto ligar</code>. Ela mostra um endereço <code>https://…ts.net</code> que abre de qualquer lugar com internet,
         só nos seus aparelhos. Com https, o microfone do celular também funciona.</p>

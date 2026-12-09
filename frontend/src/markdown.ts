@@ -9,11 +9,24 @@ function inline(t: string) {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/\[(\d{1,2})\]/g, '<a class="cita" href="#" data-n="$1">$1</a>');
+    ;
+}
+const EMOJI = /(\p{Extended_Pictographic}|\p{Regional_Indicator})(\uFE0F|\u200D|\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
+
+/** Texto como ela deve aparecer: sem marcas de citação [1], sem emojis e sem assinatura no fim. */
+export function limpar(texto: string) {
+  return texto
+    .replace(/\s?\[\d{1,2}\](?!\()/g, "")
+    .replace(EMOJI, "")
+    .replace(/\n+\s*[—–-]\s*(a\s+)?astra\.?\s*$/i, "")
+    .replace(/[ \t]+([.,!?;:])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+$/gm, "")
+    .trim();
 }
 export function markdown(texto: string) {
   const blocos: string[] = [];
-  texto = escapar(texto).replace(/```[\w-]*\n?([\s\S]*?)(```|$)/g, (_, codigo: string) => {
+  texto = escapar(limpar(texto)).replace(/```[\w-]*\n?([\s\S]*?)(```|$)/g, (_, codigo: string) => {
     blocos.push(`<pre><code>${codigo.replace(/\n$/, "")}</code></pre>`);
     return `\u0000${blocos.length - 1}\u0000`;
   });

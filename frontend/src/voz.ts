@@ -1,4 +1,5 @@
 // Voz do próprio sistema (offline): lê as respostas em português.
+import { limpar } from "./markdown";
 
 export const temVoz = "speechSynthesis" in window;
 
@@ -16,7 +17,7 @@ export function liberarAudio() { if (temVoz) speechSynthesis.speak(new SpeechSyn
 
 export function falar(texto: string, ao: { inicio?: () => void; palavra?: () => void; fim?: () => void } = {}) {
   if (!temVoz) { ao.fim?.(); return; }
-  const limpo = texto.replace(/```[\s\S]*?```/g, " (trecho de código) ").replace(/\[\d+\]/g, "")
+  const limpo = limpar(texto).replace(/```[\s\S]*?```/g, " (trecho de código) ").replace(/\[\d+\]/g, "")
     .replace(/[*_#`>]/g, "").replace(/\((https?:[^)]+)\)/g, "");
   const u = new SpeechSynthesisUtterance(limpo);
   u.lang = "pt-BR";

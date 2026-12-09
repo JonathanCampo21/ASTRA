@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import queue
 import secrets
 import threading
@@ -49,6 +50,17 @@ def _fonte(t) -> dict:
     return {"titulo": t.titulo, "url": t.url, "acervo": do_acervo, "tipo": tipo,
             "caminho": t.url[len(PREFIXO):] if do_acervo else None,
             "distancia": round(t.distancia, 3)}
+
+
+def fontes_citadas(texto: str, trechos) -> list[dict]:
+    """Só as fontes que a resposta usou de fato (marcadas como [n]); sem marca, nenhuma aparece."""
+    usadas = {int(n) for n in re.findall(r"\[(\d{1,2})\](?!\()", texto)}
+    vistas, saida = set(), []
+    for i, t in enumerate(trechos, 1):
+        if i in usadas and t.url not in vistas:
+            vistas.add(t.url)
+            saida.append(_fonte(t))
+    return saida
 
 
 def tipo_aparelho(user_agent: str) -> str:
@@ -314,7 +326,7 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
                     )
                     salva = astra.conversas.acrescentar(ident, texto, r.texto) or atual
                     enviar({"tipo": "fim", "texto": r.texto, "ferramentas": r.ferramentas_usadas,
-                            "fontes": [_fonte(t) for t in r.fontes], "titulo": salva["titulo"]})
+                            "fontes": fontes_citadas(r.texto, r.fontes), "titulo": salva["titulo"]})
             except Exception as e:  # Ollama fora do ar, modelo faltando etc.
                 dica = ""
                 if "not found" in str(e).lower():

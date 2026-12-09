@@ -19,9 +19,14 @@ from astra.llm import LLM
 from astra.memoria import Memoria, Trecho, formatar_contexto
 from astra.persona import Persona
 
+DISTANCIA_PAPO = 0.4  # em conversa casual, só usa conhecimento muito ligado ao assunto
+
 REGRAS = """Regras:
 - Agora é {hoje}. Seu conhecimento interno pode estar desatualizado: para fatos recentes, use as ferramentas.
-- Se houver "Conhecimento" abaixo e ele for útil, use-o e cite as fontes como [1], [2].
+- Se houver "Conhecimento" abaixo e ele for útil para a pergunta, use-o e marque de onde veio com [1], [2].
+  Só marque quando a informação veio mesmo daquela fonte. Em conversa casual, desabafo ou opinião, não marque nada.
+- Estilo: elegante, sóbrio e caloroso, como uma assistente pessoal refinada. Nunca use emojis.
+  Não assine as mensagens e não feche com fórmulas repetidas. Faça no máximo uma pergunta por resposta.
 - Fontes que começam com acervo:// são documentos do próprio usuário (o acervo): dê prioridade a elas
   em perguntas sobre os assuntos, arquivos e projetos dele.
 - Nunca invente fontes, links ou números. Se não souber e não conseguir descobrir, diga.
@@ -156,6 +161,8 @@ class Astra:
         conv = self.cfg["conversa"]
         leitura = humor.analisar(self.llm if conv["analisar_humor"] else None, pergunta)
         trechos = self.buscar_conhecimento(pergunta)
+        if leitura.intencao in ("conversa", "desabafo", "opiniao"):  # papo: só entra o que for bem parecido
+            trechos = [t for t in trechos if t.distancia <= DISTANCIA_PAPO]
         if ao_ler:
             ao_ler(leitura, trechos)
         pensar = bool(self.cfg["pensar"] or (conv["raciocinio_automatico"] and leitura.complexidade == "complexa"))

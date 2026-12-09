@@ -4,7 +4,7 @@ import { MensagemAstra } from "./MensagemAstra";
 import { IconeEnviar, IconeMicrofone } from "../icones";
 
 const APARELHOS: Record<string, string> = {
-  celular: "📱 pelo celular", tv: "📺 pela TV", tablet: "📱 pelo tablet", computador: "💻 pelo computador",
+  celular: "pelo celular", tv: "pela TV", tablet: "pelo tablet", computador: "pelo computador",
 };
 const SUGESTOES = [
   "Me dá o resumo do dia",
@@ -66,19 +66,21 @@ function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofon
   }
   return (
     <>
-      <form className={`entrada${ouvindo ? " ouvindo" : ""}`} onSubmit={enviar}>
+      <form className={`entrada${ouvindo ? " ouvindo" : ""}`} onSubmit={enviar} onClick={() => caixa.current?.focus()}>
         <textarea ref={caixa} rows={1} value={mostrado} onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} readOnly={ouvindo}
-          placeholder={ouvindo ? "Ouvindo… pode falar" : "Escreva ou fale com a ASTRA…"} title="Enter envia · Shift+Enter quebra linha" autoComplete="off" />
-        {microfone && (
-          <button type="button" className={`microfone${ouvindo ? " ativo" : ""}`} onClick={aoMicrofone}
-            aria-label={ouvindo ? "Parar de ouvir" : "Falar com a ASTRA"} aria-pressed={ouvindo}
-            title={ouvindo ? "Parar de ouvir (Esc)" : "Falar: ela responde falando e continua ouvindo"}><IconeMicrofone /></button>
-        )}
-        <button type="submit" className="enviar" aria-label="Enviar" disabled={ocupada}><IconeEnviar /></button>
+          placeholder={ouvindo ? "Ouvindo… pode falar" : "Como posso ajudar?"} title="Enter envia · Shift+Enter quebra linha" autoComplete="off" />
+        <div className="entrada-barra">
+          {ouvindo && <span className="ouvindo-rotulo"><i />Ouvindo</span>}
+          <span className="espaco" />
+          {microfone && (
+            <button type="button" className={`microfone${ouvindo ? " ativo" : ""}`} onClick={(e) => { e.stopPropagation(); aoMicrofone(); }}
+              aria-label={ouvindo ? "Parar de ouvir" : "Falar com a ASTRA"} aria-pressed={ouvindo}
+              title={ouvindo ? "Parar de ouvir (Esc)" : "Conversar por voz"}><IconeMicrofone /></button>
+          )}
+          <button type="submit" className="enviar" aria-label="Enviar" disabled={ocupada || !mostrado.trim()}><IconeEnviar /></button>
+        </div>
       </form>
-      {!tv && (
-        <p className="dica-entrada"><kbd>Enter</kbd> envia · <kbd>Shift</kbd>+<kbd>Enter</kbd> quebra linha{microfone && <> · 🎙️ conversa por voz</>} · a ASTRA pode errar, confira o que for importante</p>
-      )}
+      {!tv && <p className="dica-entrada">A ASTRA pode errar. Confira o que for importante.</p>}
     </>
   );
 }

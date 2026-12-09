@@ -164,3 +164,12 @@ def test_arquivos_da_tela_nao_ficam_presos_no_cache(tmp_path):
     a, c = montar(tmp_path)
     r = c.get("/web/icones/icone-192.png")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_so_aparecem_as_fontes_citadas():
+    from types import SimpleNamespace as T
+    from astra.servidor import fontes_citadas
+    trechos = [T(titulo=f"f{i}", url=f"https://site/{i}", distancia=.3) for i in range(1, 4)]
+    assert fontes_citadas("Tudo bem por aqui!", trechos) == []
+    assert [f["titulo"] for f in fontes_citadas("Isso é assim [3] e também [1].", trechos)] == ["f1", "f3"]
+    assert fontes_citadas("Veja [link](https://x.com) [2](https://y)", trechos) == []

@@ -3,7 +3,7 @@ import type { ResumoConversa } from "../tipos";
 import { api, json } from "../api";
 import { IconeFechar, IconeLapis, IconeLixo, IconeMais } from "../icones";
 
-const APARELHO: Record<string, string> = { celular: "📱", tablet: "📱", tv: "📺", computador: "💻" };
+const APARELHO: Record<string, string> = { celular: "Celular", tablet: "Tablet", tv: "TV", computador: "Computador" };
 
 function grupo(iso: string) {
   const d = new Date(iso), hoje = new Date();
@@ -76,7 +76,7 @@ export function PainelConversas({ atual, versao, aoAbrir, aoNova, aoApagou, aoFe
               <li key={c.id} className={c.id === atual ? "atual" : ""}>
                 <button className="abrir" onClick={() => aoAbrir(c.id)} title={c.titulo}>
                   <span className="titulo">{c.titulo}</span>
-                  <small>{APARELHO[c.aparelho] || ""} {hora(c.atualizada)} · {c.mensagens / 2 | 0} {c.mensagens / 2 === 1 ? "pergunta" : "perguntas"}</small>
+                  <small>{APARELHO[c.aparelho] ? `${APARELHO[c.aparelho]} · ` : ""}{hora(c.atualizada)} · {c.mensagens / 2 | 0} {c.mensagens / 2 === 1 ? "pergunta" : "perguntas"}</small>
                 </button>
                 <button className="acao" title="Renomear" aria-label="Renomear" onClick={() => renomear(c)}><IconeLapis /></button>
                 <button className="acao apagar" title="Apagar" aria-label="Apagar" onClick={() => apagar(c)}><IconeLixo /></button>

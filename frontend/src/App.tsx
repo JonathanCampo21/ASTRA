@@ -281,7 +281,7 @@ export function App({ modo }: { modo: Modo }) {
       const ev = JSON.parse(m.data) as Evento;
       if (ev.origem === CLIENTE) return; // esta aba já mostrou
       if (ev.tipo === "lembrete") {
-        avisar("⏰ Lembrete", ev.texto, "lembrete");
+        avisar("Lembrete", ev.texto, "lembrete");
         notificar("ASTRA · Lembrete", ev.texto);
         if (vozRef.current) falar(`Lembrete: ${ev.texto}`);
         return;
