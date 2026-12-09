@@ -284,6 +284,17 @@ ouvindo, envia quando você para de falar, responde em voz alta e volta a ouvir.
 aperte `Esc` para encerrar. No PC funciona em `localhost`; no celular, só pelo endereço `https` do Tailscale
 (em `http://192.168...` o navegador bloqueia o microfone).
 
+**Voz natural.** As respostas faladas usam uma voz neural (a mesma do "Ler em voz alta" do Edge), que soa como
+uma pessoa. Precisa de internet: o texto da resposta passa pelo serviço de voz da Microsoft para virar áudio
+(o resto continua no seu PC). Sem internet, ela usa a voz do aparelho. No `config.yaml`:
+
+```yaml
+voz:
+  motor: natural                  # ou "navegador" para 100% local (voz mais robótica)
+  nome: pt-BR-FranciscaNeural     # ou pt-BR-ThalitaMultilingualNeural, pt-BR-AntonioNeural (masculina)
+  velocidade: "+5%"               # "-10%" mais devagar, "+15%" mais rápido
+```
+
 **Lembretes.** Peça do jeito que você fala: "em 20 minutos", "amanhã às 9h", "sexta às 14h", "25/12 às 10h",
 "8 da noite". Também dá para listar e cancelar ("cancela o lembrete do dentista"). Ficam em
 `data/lembretes.json`. Na hora, aparece um aviso em todos os aparelhos com a ASTRA aberta, além de uma

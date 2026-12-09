@@ -127,3 +127,12 @@ finetune:
   taxa_aprendizado: 0.0002
   lora_r: 16
   nome_modelo_ollama: astra-ft
+
+# --- Voz -------------------------------------------------------
+# natural   -> voz neural, soa como uma pessoa (precisa de internet; o texto passa pelo serviço de voz da Microsoft)
+# navegador -> voz do próprio aparelho (100% local, mas mais robótica)
+# Vozes: pt-BR-FranciscaNeural (calorosa) | pt-BR-ThalitaMultilingualNeural (jovem, expressiva) | pt-BR-AntonioNeural (masculina)
+voz:
+  motor: natural
+  nome: pt-BR-FranciscaNeural
+  velocidade: "+5%"      # ex.: "-10%" mais devagar, "+15%" mais rápido

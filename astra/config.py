@@ -34,6 +34,8 @@ PADROES: dict[str, Any] = {
     "local": {"cidade": ""},  # cidade padrão para a ferramenta de clima
     "obsidian": {"vault": "", "pasta": "ASTRA", "nota_diaria": "Diário/{data}.md"},
     "pc": {"controle": True},  # abrir programas e sites, música, volume, bloquear a tela (Windows)
+    # voz natural (vozes neurais da Microsoft, precisa de internet); "navegador" = voz do próprio aparelho
+    "voz": {"motor": "natural", "nome": "pt-BR-FranciscaNeural", "velocidade": "+5%", "tom": "+0Hz"},
     "ferramentas": {"pasta_trabalho": "workspace", "permitir_codigo": False, "desligadas": []},
     "coleta": {
         "resultados_por_tema": 8,

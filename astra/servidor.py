@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -39,6 +39,10 @@ class Mensagem(BaseModel):
 
 class Titulo(BaseModel):
     titulo: str
+
+
+class TextoFalado(BaseModel):
+    texto: str
 
 
 INTERVALO_LEMBRETES = 5.0  # segundos entre uma conferida e outra
@@ -240,6 +244,21 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
         if not astra.lembretes.cancelar(ident):
             raise HTTPException(404, "Lembrete não encontrado.")
         return {"ok": True}
+
+    # ---------------- voz natural ----------------
+    from astra.fala import Fala
+    fala = Fala(astra.cfg.get("voz") or {}, astra.cfg.pasta_dados / "voz_cache")
+
+    @app.post("/api/falar")
+    async def falar(t: TextoFalado):
+        if not fala.ativa:
+            raise HTTPException(503, "Voz natural desligada (voz.motor: navegador).")
+        try:
+            audio = await asyncio.wait_for(fala.falar(t.texto), timeout=25)
+        except Exception as e:  # sem internet ou serviço fora do ar: a interface usa a voz do aparelho
+            astra.log(f"[yellow]voz natural indisponível: {e}[/yellow]")
+            raise HTTPException(503, f"Voz natural indisponível: {e}")
+        return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     # ---------------- conversas guardadas (uma por aparelho, todas ficam no histórico) ----------------
     @app.get("/api/conversas")
