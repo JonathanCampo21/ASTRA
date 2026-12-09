@@ -52,8 +52,11 @@ def eventos(resp):
 def test_pagina_e_estado(tmp_path):
     a, c = montar(tmp_path)
     r = c.get("/")
-    assert r.status_code == 200 and "orbe" in r.text
-    assert c.get("/web/app.js").status_code == 200
+    assert r.status_code == 200 and 'id="raiz"' in r.text
+    # a interface em React já vem montada (build do frontend/ em astra/web/assets)
+    import re
+    scripts = re.findall(r'src="(/web/assets/[^"]+\.js)"', r.text)
+    assert scripts and all(c.get(s).status_code == 200 for s in scripts)
     e = c.get("/api/estado").json()
     assert e["modelo"] == "falso" and e["acervo_arquivos"] == 0
 
@@ -137,5 +140,5 @@ def test_rede_sem_senha_recusa(tmp_path):
 
 def test_arquivos_da_tela_nao_ficam_presos_no_cache(tmp_path):
     a, c = montar(tmp_path)
-    r = c.get("/web/neural.js")
+    r = c.get("/web/icones/icone-192.png")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"

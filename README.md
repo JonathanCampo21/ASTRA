@@ -175,13 +175,27 @@ Dentro do chat: `/lembrar <fato>`, `/esquecer <palavra>`, `/aprender <tema>`, `/
 
 Abre `http://localhost:8800` no navegador. Lá você tem:
 
-- **O orbe da ASTRA**: muda de cor conforme o humor que ela percebe em você (dourado = alegre,
-  violeta = curioso, rosa = brincalhão, azul profundo = triste, verde-água = ansioso,
-  vermelho = irritado, cinza = cansado) e se anima quando ela pensa, usa uma ferramenta ou fala.
-- **Conversa em tempo real**, com as ferramentas que ela usou, o raciocínio (quando o modelo
-  pensa) e as fontes clicáveis: as do acervo abrem o seu arquivo.
-- **🔊 Voz**: lê as respostas em voz alta com a voz do próprio Windows (offline).
-- **🗂 Acervo**: arraste arquivos, veja o que está indexado, busque e apague.
+- **A rede neural 3D da ASTRA**: uma esfera de neurônios que gira e dispara sinais. Muda de cor
+  conforme o humor que ela percebe em você (dourado = alegre, violeta = curioso, rosa = brincalhão,
+  azul profundo = triste, verde-água = ansioso, vermelho = irritado, cinza = cansado) e acelera
+  quando ela pensa, usa uma ferramenta ou fala. Dá para girar arrastando; dois cliques "cutucam" a rede.
+- **Conversa em tempo real**, com o que ela está fazendo enquanto pensa, o raciocínio (quando o
+  modelo pensa) e as fontes clicáveis: as do acervo abrem o seu arquivo. Cada resposta tem
+  **Copiar** e **Ouvir**.
+- **Voz**: lê as respostas em voz alta com a voz do próprio Windows (offline).
+- **Acervo**: arraste arquivos, veja o que está indexado, busque e apague.
+
+### Mexendo na interface (React)
+
+A interface é feita em **React + TypeScript** (pasta `frontend/`). A versão pronta já vem montada
+em `astra/web/`, então **para usar a ASTRA você não precisa de Node.js**. Só para mudar a interface:
+
+```bash
+cd frontend
+npm install
+npm run dev      # abre em http://localhost:5173 e recarrega sozinho; a ASTRA precisa estar rodando (porta 8800)
+npm run build    # gera a versão pronta em astra/web/
+```
 
 ## Computador, celular e TV
 

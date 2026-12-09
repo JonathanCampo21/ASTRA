@@ -38,6 +38,7 @@ body {
   grid-template-rows: auto 1fr;
   overflow: hidden;
 }
+#raiz { display: contents; } /* o React monta dentro dele; a grade da página continua no <body> */
 #estrelas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 
@@ -233,7 +234,7 @@ details.raciocinio pre { white-space: pre-wrap; font-family: inherit; margin: 6p
   width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--borda);
   background: rgba(0,0,0,.25); color: var(--texto); font: inherit; font-size: 14px;
 }
-#resultados-busca { margin-top: 8px; }
+.resultados-busca { margin-top: 8px; }
 .resultado { border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
 .resultado strong { display: block; margin-bottom: 4px; font-size: 13px; }
 .resultado p { margin: 0; color: var(--texto-2); max-height: 4.5em; overflow: hidden; }
@@ -317,7 +318,7 @@ body[data-modo="tv"] .orbe-brilho { animation-duration: 20s; }
 body[data-modo="tv"] .cita { font-size: 18px; min-width: 28px; vertical-align: 4px; }
 body[data-modo="tv"] .fontes .tipo { font-size: 14px; }
 body[data-modo="tv"] .cerebro { inset: -10%; width: 120%; height: 120%; }
-#estado-texto, #humor-texto { position: relative; z-index: 2; }
+.estado-texto { position: relative; z-index: 2; }
 
 /* ---------- layout centralizado (computador e celular; a TV mantém duas colunas) ---------- */
 body[data-modo="normal"] .palco { display: flex; flex-direction: column; align-items: center; overflow: hidden; }

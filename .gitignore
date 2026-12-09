@@ -6,3 +6,4 @@ outputs/
 *.gguf
 acervo/
 workspace/
+frontend/node_modules/

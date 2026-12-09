@@ -1,0 +1,47 @@
+// Estado da conversa: lista de mensagens e como cada evento do servidor muda uma resposta.
+import type { Evento, Mensagem } from "./tipos";
+
+export const FERRAMENTAS: Record<string, string> = {
+  buscar_web: "pesquisando na internet", ler_pagina: "lendo uma página", aprender_sobre: "estudando o assunto",
+  consultar_memoria: "consultando a memória", buscar_acervo: "procurando no seu acervo",
+  listar_acervo: "olhando o acervo", guardar_no_acervo: "guardando no acervo", lembrar: "anotando sobre você",
+  calcular: "calculando", data_hora: "vendo a hora", ler_arquivo: "lendo um arquivo",
+  escrever_arquivo: "salvando um arquivo", executar_python: "executando código",
+};
+
+let proximoId = 1;
+export function novaMensagem(papel: Mensagem["papel"], texto = "", extra: Partial<Mensagem> = {}): Mensagem {
+  return { id: proximoId++, papel, texto, etiquetas: [], pensamento: "", fontes: [], digitando: false, erro: false, ...extra };
+}
+
+export type Acao =
+  | { tipo: "adicionar"; mensagens: Mensagem[] }
+  | { tipo: "evento"; id: number; ev: Evento };
+
+/** Aplica um evento do servidor à resposta `id`. */
+function aplicar(m: Mensagem, ev: Evento): Mensagem {
+  switch (ev.tipo) {
+    case "leitura":
+      return ev.humor && ev.humor !== "neutro"
+        ? { ...m, etiquetas: [...m.etiquetas, { texto: `humor: ${ev.humor.replace("brincalhao", "brincalhão")}` }] } : m;
+    case "pensamento":
+      return { ...m, pensamento: m.pensamento + ev.texto };
+    case "corrigir": // o modelo escreveu o rascunho sem avisar: vai para o "raciocínio" e a resposta recomeça
+      return { ...m, pensamento: ev.pensamento || "", texto: ev.texto || "" };
+    case "ferramenta":
+      return { ...m, etiquetas: [...m.etiquetas, { texto: FERRAMENTAS[ev.nome] || ev.nome, ferramenta: true }] };
+    case "texto":
+      return { ...m, texto: m.texto + ev.texto };
+    case "fim": // humor e ferramentas só aparecem enquanto ela pensa
+      return { ...m, texto: ev.texto || m.texto || "_(sem resposta)_", fontes: ev.fontes || [], digitando: false, etiquetas: [] };
+    case "erro":
+      return { ...m, texto: `**Não consegui responder.** ${ev.erro}`, digitando: false, erro: true, etiquetas: [] };
+    default:
+      return m;
+  }
+}
+
+export function conversa(estado: Mensagem[], acao: Acao): Mensagem[] {
+  if (acao.tipo === "adicionar") return [...estado, ...acao.mensagens];
+  return estado.map((m) => (m.id === acao.id ? aplicar(m, acao.ev) : m));
+}

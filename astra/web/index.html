@@ -4,106 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ASTRA</title>
-  <meta name="theme-color" content="#070912">
+  <meta name="theme-color" content="#020309">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ASTRA">
-  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="manifest" href="/web/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/web/icones/icone-192.png">
   <link rel="apple-touch-icon" href="/web/icones/apple-touch-icon.png">
-  <link rel="stylesheet" href="/web/estilo.css?v=0.3.5">
+  <script type="module" crossorigin src="/web/assets/main-CcOyH1JO.js"></script>
+  <link rel="stylesheet" crossorigin href="/web/assets/main-BubLR-EC.css">
 </head>
 <body data-estado="parada" data-humor="neutro" data-modo="normal">
-  <canvas id="estrelas" aria-hidden="true"></canvas>
-
-  <header class="topo">
-    <div class="marca"><span class="marca-ponto"></span><strong id="nome">ASTRA</strong><span class="marca-sub">IA local</span></div>
-    <div class="status" id="status"><span class="chip">conectando…</span></div>
-    <nav class="acoes">
-      <button id="btn-voz" class="botao" aria-pressed="false" title="Ler as respostas em voz alta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg><span class="rotulo">Voz</span></button>
-      <button id="btn-aparelhos" class="botao" title="Abrir a ASTRA no celular ou na TV"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg><span class="rotulo">Aparelhos</span></button>
-      <button id="btn-nova" class="botao" title="Começar uma conversa nova"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="rotulo">Nova conversa</span></button>
-      <button id="btn-acervo" class="botao destaque" aria-expanded="false" aria-controls="painel-acervo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="rotulo">Acervo</span></button>
-    </nav>
-  </header>
-
-  <main class="palco">
-    <section class="presenca" aria-live="polite">
-      <div class="orbe-area">
-        <canvas class="cerebro" id="cerebro" aria-hidden="true"></canvas>
-        <div class="anel anel-1"></div>
-        <div class="anel anel-2"></div>
-        <div class="orbe" id="orbe"><div class="orbe-brilho"></div></div>
-      </div>
-      <p class="estado-texto" id="estado-texto">Pronta para conversar</p>
-    </section>
-
-    <section class="conversa">
-      <div class="mensagens" id="mensagens" role="log" aria-live="polite">
-        <div class="boas-vindas" id="boas-vindas">
-          <h1>Oi! Eu sou a <span id="nome-boas-vindas">ASTRA</span>.</h1>
-          <p>Pergunte qualquer coisa. Eu procuro no seu acervo, no que aprendi da internet e, se precisar, pesquiso na hora.</p>
-          <div class="sugestoes">
-            <button class="sugestao">O que tem no meu acervo?</button>
-            <button class="sugestao">Pesquise as últimas notícias de tecnologia</button>
-            <button class="sugestao">Anote que a reunião com o cliente é sexta às 14h</button>
-          </div>
-        </div>
-      </div>
-      <form class="entrada" id="form">
-        <textarea id="texto" rows="1" placeholder="Escreva para a ASTRA…" title="Enter envia · Shift+Enter quebra linha" autocomplete="off"></textarea>
-        <button type="submit" class="enviar" id="btn-enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-      </form>
-      <p class="dica-entrada"><kbd>Enter</kbd> envia · <kbd>Shift</kbd>+<kbd>Enter</kbd> quebra linha · a ASTRA pode errar, confira o que for importante</p>
-    </section>
-  </main>
-
-  <aside class="painel" id="painel-acervo" hidden>
-    <div class="painel-topo">
-      <h2>🗂 Acervo</h2>
-      <button class="fechar" id="btn-fechar-acervo" aria-label="Fechar">✕</button>
-    </div>
-    <p class="painel-ajuda">Seus documentos. A ASTRA consulta tudo que estiver aqui.
-      <br><span class="pasta" id="acervo-pasta"></span></p>
-
-    <label class="soltar" id="soltar">
-      <input type="file" id="arquivo" multiple hidden>
-      <strong>Arraste arquivos aqui</strong> ou clique para escolher
-      <small>PDF, Word (.docx), CSV, TXT, Markdown, HTML, JSON, código</small>
-    </label>
-
-    <div class="acervo-barra">
-      <span id="acervo-resumo">—</span>
-      <button class="botao pequeno" id="btn-sync" title="Reler a pasta do acervo">⟳ Sincronizar</button>
-    </div>
-
-    <form class="busca" id="form-busca">
-      <input id="busca" type="search" placeholder="Buscar no acervo…">
-    </form>
-    <div id="resultados-busca"></div>
-
-    <ul class="lista-arquivos" id="lista-arquivos"></ul>
-  </aside>
-
-  <dialog id="dlg-aparelhos" class="aparelhos">
-    <div class="painel-topo">
-      <h2>📱 Usar em outros aparelhos</h2>
-      <button class="fechar" id="btn-fechar-aparelhos" aria-label="Fechar">✕</button>
-    </div>
-    <div id="aparelhos-conteudo"><p class="vazio">carregando…</p></div>
-  </dialog>
-
-  <dialog id="dlg-senha">
-    <form method="dialog" id="form-senha">
-      <h2>Senha da ASTRA</h2>
-      <p>Este servidor está protegido por senha.</p>
-      <input type="password" id="senha" required autofocus>
-      <button class="botao destaque">Entrar</button>
-    </form>
-  </dialog>
-
-  <script src="/web/neural.js?v=0.3.5"></script>
-  <script src="/web/app.js?v=0.3.5"></script>
+  <div id="raiz"></div>
+  <noscript>A ASTRA precisa de JavaScript ligado no navegador.</noscript>
 </body>
 </html>

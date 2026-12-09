@@ -2,9 +2,9 @@
 // Uma esfera de neurônios ligados (casca + camada interna + núcleo), girando em 3D,
 // com sinais de luz que percorrem as ligações. Reage ao estado e ao humor.
 // Desenhada em <canvas> 2D com projeção em perspectiva: sem bibliotecas, funciona offline.
-"use strict";
+// Uso: const rede = criarRedeNeural(canvas, { leve }); rede.estado("pensando"); rede.pulso(0.05); rede.destruir();
 
-window.Neural = (() => {
+export function criarRedeNeural(el, opcoes = {}) {
   const ESTADOS = {
     //            giro  sinais/s  cascata  núcleo  respiração
     parada:     { giro: 0.12, sinais: 1.2, cascata: 0.25, nucleo: 0.55, resp: 1.0 },
@@ -21,7 +21,9 @@ window.Neural = (() => {
   let energiaNucleo = 0, acumuladorSinais = 0, tempo = 0, ultimoQuadro = 0;
   let cor1 = [143, 211, 255], cor2 = [91, 108, 255], alvo1 = cor1, alvo2 = cor2;
   let sprite = null, corSprite = "", ultimoSprite = 0;
-  let leve = false, parado = false;
+  let leve = false, parado = false, vivo = true, quadroId = 0;
+  const parar = new AbortController(); // remove todos os eventos de uma vez em destruir()
+  const observadores = [];
 
   // ---------------------------------------------------------------- montagem da rede
   function montar(qtdCasca, qtdInterna) {
@@ -113,7 +115,8 @@ window.Neural = (() => {
 
   // ---------------------------------------------------------------- quadro
   function quadro(agora) {
-    requestAnimationFrame(quadro);
+    if (!vivo) return;
+    quadroId = requestAnimationFrame(quadro);
     if (parado || !largura) return;
     const minDt = leve ? 1 / 30 : 0;
     let dt = Math.min(0.05, (agora - ultimoQuadro) / 1000 || 0);
@@ -243,28 +246,31 @@ window.Neural = (() => {
       ultimoX = x; ultimoY = y;
     };
     const fim = () => { arrastando = false; };
-    canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); inicio(e.clientX, e.clientY); });
-    canvas.addEventListener("pointermove", (e) => mover(e.clientX, e.clientY));
-    canvas.addEventListener("pointerup", fim);
-    canvas.addEventListener("pointercancel", fim);
-    canvas.addEventListener("dblclick", () => { for (let i = 0; i < 12; i++) disparar(); }); // cutucar a rede
+    const op = { signal: parar.signal };
+    canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); inicio(e.clientX, e.clientY); }, op);
+    canvas.addEventListener("pointermove", (e) => mover(e.clientX, e.clientY), op);
+    canvas.addEventListener("pointerup", fim, op);
+    canvas.addEventListener("pointercancel", fim, op);
+    canvas.addEventListener("dblclick", () => { for (let i = 0; i < 12; i++) disparar(); }, op); // cutucar a rede
   }
+
+  // ---------------------------------------------------------------- início
+  canvas = el;
+  ctx = canvas.getContext("2d");
+  leve = !!opcoes.leve;
+  parado = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  ajustar();
+  lerCores(); cor1 = alvo1; cor2 = alvo2;
+  const ro = new ResizeObserver(ajustar); ro.observe(canvas);
+  const mo = new MutationObserver(lerCores);
+  mo.observe(document.body, { attributes: true, attributeFilter: ["data-humor", "data-estado"] });
+  observadores.push(ro, mo);
+  interacao();
+  if (parado) { projetar(); atualizarSprite(1e9); desenhar(); } // sem animação: um quadro bonito parado
+  quadroId = requestAnimationFrame(quadro);
 
   // ---------------------------------------------------------------- API
   return {
-    iniciar(el, opcoes = {}) {
-      canvas = el;
-      ctx = canvas.getContext("2d");
-      leve = !!opcoes.leve;
-      parado = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      ajustar();
-      lerCores(); cor1 = alvo1; cor2 = alvo2;
-      new ResizeObserver(ajustar).observe(canvas);
-      new MutationObserver(lerCores).observe(document.body, { attributes: true, attributeFilter: ["data-humor", "data-estado"] });
-      interacao();
-      if (parado) { projetar(); atualizarSprite(1e9); desenhar(); } // sem animação: um quadro bonito parado
-      requestAnimationFrame(quadro);
-    },
     estado(nome) {
       alvoEstado = ESTADOS[nome] || ESTADOS.parada;
       if (nome === "pensando" || nome === "ferramenta") ondaDoNucleo();
@@ -275,5 +281,11 @@ window.Neural = (() => {
       const n = 1 + Math.round(forca * 20);
       for (let i = 0; i < n; i++) disparar(Math.random() < 0.3 ? nos.length - 1 : null, 0.7);
     },
+    destruir() {
+      vivo = false;
+      cancelAnimationFrame(quadroId);
+      parar.abort();
+      observadores.forEach((o) => o.disconnect());
+    },
   };
-})();
+}

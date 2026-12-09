@@ -1,8 +1,9 @@
 // Service worker da ASTRA: guarda a "casca" da interface para abrir rápido como app.
 // As conversas e o acervo (/api) sempre vão direto ao servidor, nunca ficam guardados.
-const CACHE = "astra-v0.3.5";
-const CASCA = ["/", "/tv", "/web/estilo.css?v=0.3.5", "/web/neural.js?v=0.3.5", "/web/app.js?v=0.3.5", "/manifest.webmanifest",
-               "/web/icones/icone-192.png", "/web/icones/icone-512.png"];
+// Os arquivos do React (/web/assets/...) têm um código no nome que muda a cada versão:
+// eles entram no cache na primeira vez que a página os pede.
+const CACHE = "astra-v0.4.0";
+const CASCA = ["/", "/tv", "/manifest.webmanifest", "/web/icones/icone-192.png", "/web/icones/icone-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CASCA)).then(() => self.skipWaiting()));
