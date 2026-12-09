@@ -191,19 +191,19 @@ export function App({ modo }: { modo: Modo }) {
 
   // ---------------- conversa desta aba
   const enviarRef = useRef<(t: string) => void>(() => {});
-  async function enviar(texto: string, digitado = false) {
-    if (ocupada || !texto.trim()) return;
+  async function enviar(texto: string, digitado = false, imagens: string[] = []) {
+    if (ocupada || (!texto.trim() && !imagens.length)) return;
     if (digitado) conversaPorVoz.current = false; // escreveu: sai do modo conversa
     setOcupada(true);
     calar();
-    const pergunta = novaMensagem("usuario", texto);
+    const pergunta = novaMensagem("usuario", texto, imagens.length ? { imagens } : {});
     const resposta = novaMensagem("astra", "", { digitando: true });
     despachar({ tipo: "adicionar", mensagens: [pergunta, resposta] });
     const tratar = criarTratador(resposta.id);
     let final: Fim = null;
     try {
       const r = await api("/api/conversa", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagem: texto, conversa: conversaRef.current }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagem: texto, conversa: conversaRef.current, imagens }),
       });
       await lerLinhas(r, (ev) => { final = tratar(ev as Evento) || final; });
       const porVoz = conversaPorVoz.current;
@@ -220,9 +220,9 @@ export function App({ modo }: { modo: Modo }) {
 
   enviarRef.current = enviar;
 
-  const historicoParaMensagens = (lista: { role: string; content: string }[]) =>
+  const historicoParaMensagens = (lista: { role: string; content: string; imagens?: string[] }[]) =>
     lista.filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => novaMensagem(m.role === "user" ? "usuario" : "astra", m.content));
+      .map((m) => novaMensagem(m.role === "user" ? "usuario" : "astra", m.content, m.imagens?.length ? { imagens: m.imagens } : {}));
 
   function novaConversa() {
     if (ocupada) return;
@@ -238,7 +238,7 @@ export function App({ modo }: { modo: Modo }) {
     if (ocupada) return;
     calar();
     try {
-      const c = await json<{ id: string; mensagens: { role: string; content: string }[] }>(`/api/conversas/${id}`);
+      const c = await json<{ id: string; mensagens: { role: string; content: string; imagens?: string[] }[] }>(`/api/conversas/${id}`);
       remota.current = null;
       definirConversa(c.id);
       despachar({ tipo: "trocar", mensagens: historicoParaMensagens(c.mensagens) });
@@ -263,7 +263,7 @@ export function App({ modo }: { modo: Modo }) {
       const id = conversaRef.current;
       if (id) {
         try {
-          const c = await json<{ mensagens: { role: string; content: string }[] }>(`/api/conversas/${id}`);
+          const c = await json<{ mensagens: { role: string; content: string; imagens?: string[] }[] }>(`/api/conversas/${id}`);
           despachar({ tipo: "trocar", mensagens: historicoParaMensagens(c.mensagens) });
         } catch { definirConversa(null); /* apagada em outro aparelho: começa uma nova */ }
       }
@@ -292,13 +292,13 @@ export function App({ modo }: { modo: Modo }) {
         if (!mesma && !tv) return; // conversa de outro aparelho: cada um tem a sua
         calar();
         const resposta = novaMensagem("astra", "", { digitando: true });
-        const novas = [novaMensagem("usuario", ev.texto, { aparelho: ev.aparelho }), resposta];
+        const novas = [novaMensagem("usuario", ev.texto, { aparelho: ev.aparelho, imagens: ev.imagens }), resposta];
         if (mesma) despachar({ tipo: "adicionar", mensagens: novas });
         else if (ev.conversa) { // a TV acompanha a conversa de quem estiver perguntando
           const id = ev.conversa;
           definirConversa(id);
           despachar({ tipo: "trocar", mensagens: novas });
-          json<{ mensagens: { role: string; content: string }[] }>(`/api/conversas/${id}`)
+          json<{ mensagens: { role: string; content: string; imagens?: string[] }[] }>(`/api/conversas/${id}`)
             .then((c) => { if (conversaRef.current === id) despachar({ tipo: "prefixar", mensagens: historicoParaMensagens(c.mensagens) }); })
             .catch(() => {});
         }
@@ -343,7 +343,7 @@ export function App({ modo }: { modo: Modo }) {
       <main className="palco">
         <Presenca rede={rede} leve={tv} texto={visual.texto} />
         <Conversa tv={tv} nome={status?.nome || "ASTRA"} mensagens={mensagens} ocupada={ocupada}
-          aoEnviar={(t) => enviar(t, true)} aoOuvir={(t) => { calar(); falarResposta(t); }}
+          aoEnviar={(t, imgs) => enviar(t, true, imgs)} aoOuvir={(t) => { calar(); falarResposta(t); }}
           microfone={temMicrofone && !tv} ouvindo={ouvindo} ditado={ditado} aoMicrofone={alternarMicrofone} />
       </main>
       {painel === "conversas" && <PainelConversas atual={conversaAtual} versao={versaoConversas} aoAbrir={abrirConversa}

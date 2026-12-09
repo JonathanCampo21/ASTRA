@@ -753,3 +753,33 @@ body[data-estado="erro"] { --c1: #ffb3a1; --c2: #e0442b; --c3: #4a0d05; }
 .entrada:focus-within { border-color: rgba(108, 196, 255, .35); }
 .corpo a { color: #9fd4ff; text-decoration-color: rgba(159, 212, 255, .35); }
 .aviso.lembrete strong { color: #9fd4ff; }
+
+/* ---------- imagens no chat ---------- */
+.entrada { position: relative; }
+.anexos { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; padding: 2px 2px 8px; }
+.anexo { position: relative; width: 64px; height: 64px; margin: 0; border-radius: 12px; overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .04); }
+.anexo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.anexo button { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .65); cursor: pointer; }
+.anexo button svg { width: 12px; height: 12px; }
+.anexo.carregando { background: linear-gradient(100deg, rgba(255,255,255,.03) 30%, rgba(108,196,255,.14) 50%, rgba(255,255,255,.03) 70%) 0 0 / 200% 100%;
+  animation: carregar 1.1s linear infinite; }
+@keyframes carregar { to { background-position: -200% 0; } }
+.anexar { width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent; color: #9a9aa3; cursor: pointer;
+  display: grid; place-items: center; transition: color .2s, background .2s; }
+.anexar:hover { color: #fff; background: rgba(255, 255, 255, .07); }
+.anexar svg { width: 18px; height: 18px; }
+.aviso-anexo { font-size: 12px; color: #9fd4ff; }
+.entrada.arrastando { border-color: rgba(108, 196, 255, .6); }
+.solte-aqui { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; pointer-events: none;
+  background: rgba(8, 20, 40, .82); color: #bfe4ff; font-size: 14px; letter-spacing: .04em; }
+.msg.usuario.com-imagens { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.imagens-msg { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.imagens-msg img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; border: 1px solid rgba(255, 255, 255, .1); }
+.entrada { flex-wrap: wrap; }
+.entrada:has(.anexar) { padding-left: 7px; }
+.entrada .anexos { order: -1; flex: 0 0 100%; padding-left: 8px; }
+.entrada .anexar { flex: none; align-self: flex-end; }
+.aviso-anexo { flex: 0 0 100%; margin: 2px 0 0 12px; }
+body[data-modo="tv"] .entrada:has(.anexar) { padding-left: 18px; }

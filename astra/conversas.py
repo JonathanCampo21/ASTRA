@@ -65,14 +65,21 @@ class Conversas:
                              | {"mensagens": len(c["mensagens"])})
         return sorted(lista, key=lambda c: c["atualizada"], reverse=True)
 
-    def acrescentar(self, ident: str, pergunta: str, resposta: str) -> dict | None:
+    def acrescentar(self, ident: str, pergunta: str, resposta: str, imagens: list[str] | None = None,
+                    contexto: str = "") -> dict | None:
+        """`imagens`: miniaturas (data URL) para mostrar na conversa; `contexto`: o que a ASTRA leu nelas."""
         with self._trava:
             c = self.obter(ident)
             if not c:
                 return None
             if not c["mensagens"]:
-                c["titulo"] = _titulo(pergunta)
-            c["mensagens"] += [{"role": "user", "content": pergunta}, {"role": "assistant", "content": resposta}]
+                c["titulo"] = _titulo(pergunta or "Imagem")
+            usuario = {"role": "user", "content": pergunta}
+            if imagens:
+                usuario["imagens"] = imagens
+            if contexto:
+                usuario["contexto"] = contexto
+            c["mensagens"] += [usuario, {"role": "assistant", "content": resposta}]
             c["atualizada"] = _agora()
             self._salvar(c)
             return c

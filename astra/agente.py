@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,7 @@ from astra.lembretes import Lembretes
 from astra.llm import LLM
 from astra.memoria import Memoria, Trecho, formatar_contexto
 from astra.persona import Persona
+from astra.visao import MODELO_PADRAO, Visao
 
 DISTANCIA_PAPO = 0.4  # em conversa casual, só usa conhecimento muito ligado ao assunto
 
@@ -35,8 +37,35 @@ REGRAS = """Regras:
 - Quando o usuário contar algo duradouro sobre si, use a ferramenta `lembrar`.
 - "Me lembra / me avisa às X" é um lembrete com hora: use `criar_lembrete` (não `lembrar`).
 - Fontes que começam com obsidian:// são notas do Obsidian do usuário.
+- Nota no Obsidian: use `criar_nota` (ou `anexar_nota`). `guardar_no_acervo` é o acervo da ASTRA, NÃO o Obsidian.
+- Nunca diga que fez algo (salvou, criou, anotou, agendou, abriu, enviou) sem ter chamado a ferramenta
+  e recebido a confirmação dela. Se a ferramenta devolver erro, conte o erro ao usuário.
 - Você roda no computador do usuário e pode controlá-lo (abrir programas e sites, música, volume) com as ferramentas.
+- Quando a mensagem trouxer "[Imagem enviada pelo usuário]", aquilo é a leitura da imagem feita pelo seu
+  modelo de visão: responda como quem viu a imagem, sem citar esse rótulo.
 - Se o usuário estiver falando por voz, responda curto e natural, como numa conversa falada."""
+
+
+COBRANCA = ("Atenção: na resposta acima você afirmou ter feito uma ação, mas NÃO chamou nenhuma ferramenta, "
+            "então nada foi feito de verdade. Chame agora a ferramenta certa (ex.: criar_nota para o Obsidian, "
+            "criar_lembrete, guardar_no_acervo). Se não for possível, diga com honestidade que não fez.")
+_AFIRMA_ACAO = re.compile(
+    r"\b(salvei|criei|anotei|registrei|guardei|agendei|adicionei|acrescentei|marquei|coloquei|"
+    r"(?:foi|est[áa]|ficou)\s+(?:salv[ao]|criad[ao]|anotad[ao]|registrad[ao]|guardad[ao]|agendad[ao]))\b",
+    re.IGNORECASE)
+
+
+def afirma_acao(texto: str) -> bool:
+    """A resposta diz que uma ação foi feita (nota salva, lembrete criado...)?"""
+    return bool(_AFIRMA_ACAO.search(texto or ""))
+
+
+_PEDE_ACAO = re.compile(r"\b(anot|salv|cri[ae]|registr|guard|agend|adicion|acrescent|marc|lembr|nota|obsidian)",
+                        re.IGNORECASE)
+
+
+def pede_acao(pergunta: str) -> bool:
+    return bool(_PEDE_ACAO.search(pergunta or ""))
 
 
 def _agora() -> str:
@@ -67,9 +96,11 @@ class Astra:
         self.memoria = Memoria(c.pasta_memoria, self.llm.embeddings,
                                c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"])
         ac = c["acervo"]
+        self.visao = Visao(self.llm, ac.get("modelo_visao") or MODELO_PADRAO, log=log)
         self.acervo = Acervo(c.pasta_acervo, dados / "acervo_indice", self.llm.embeddings,
                              c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"],
-                             ac.get("tamanho_max_mb", 30))
+                             ac.get("tamanho_max_mb", 30), visao=self.visao if ac.get("ler_imagens", True) else None)
+        self.visao.ao_ficar_pronto.append(lambda: self.acervo.sincronizar(log=self.log))
         self.lembretes = Lembretes(dados / "lembretes.json")
         self.conversas = Conversas(dados / "conversas" / "salvas")
         self.obsidian = self._abrir_obsidian()
@@ -173,11 +204,21 @@ class Astra:
 
         resultado = RespostaAstra(texto="", fontes=trechos, leitura=leitura)
         esquemas = F.esquemas_ativos(self.cfg.dados)
+        ja_cobrou = False
         for passo in range(conv["max_passos_ferramentas"] + 1):
             ultima = passo == conv["max_passos_ferramentas"]
             r = self.llm.conversar(msgs, None if ultima else esquemas, pensar, ao_escrever, ao_pensar, ao_corrigir)
             resultado.pensamento += r.pensamento
             if not r.chamadas:
+                if (not ultima and not resultado.ferramentas_usadas and not ja_cobrou
+                        and afirma_acao(r.texto) and pede_acao(pergunta)):
+                    # disse que fez sem ter feito: apaga da tela e pede para fazer de verdade
+                    ja_cobrou = True
+                    if ao_corrigir:
+                        ao_corrigir(resultado.pensamento, "")
+                    msgs.append({"role": "assistant", "content": r.texto})
+                    msgs.append({"role": "system", "content": COBRANCA})
+                    continue
                 resultado.texto = r.texto
                 break
             msgs.append({"role": "assistant", "content": r.texto,

@@ -123,7 +123,8 @@ def criar_nota(ctx, titulo: str, conteudo: str, pasta: str = "") -> str:
         destino = vault.guardar(titulo.strip() + ".md", (cabecalho + conteudo.strip() + "\n").encode("utf-8"), pasta)
     except (ValueError, PermissionError) as e:
         return f"Não consegui criar a nota: {e}"
-    return f"Nota criada no Obsidian: {vault._relativo(destino)}"
+    return (f"Nota criada no Obsidian: {vault._relativo(destino)} (vault '{vault.pasta.name}', "
+            f"arquivo {destino}). Diga ao usuário em que pasta ela ficou.")
 
 
 @ferramenta("Acrescenta texto no fim de uma nota do Obsidian (ou na nota diária de hoje).",

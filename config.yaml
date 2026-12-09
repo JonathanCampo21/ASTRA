@@ -111,6 +111,8 @@ acervo:
   trechos_por_pergunta: 4
   distancia_maxima: 0.6
   tamanho_max_mb: 30
+  ler_imagens: true               # lê fotos, prints e PDFs escaneados (e imagens coladas no chat)
+  modelo_visao: qwen2.5vl:7b      # baixado sozinho na primeira imagem (~6 GB); qwen2.5vl:3b é mais leve
 
 # --- Interface visual (python -m astra servidor) ---------------
 servidor:

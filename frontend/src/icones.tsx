@@ -9,6 +9,7 @@ export const IconeAparelhos = () => <Icone><rect x="7" y="2.5" width="10" height
 export const IconeMais = () => <Icone><path d="M12 5v14M5 12h14" /></Icone>;
 export const IconePasta = () => <Icone><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Icone>;
 export const IconeTelaCheia = () => <Icone><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Icone>;
+export const IconeAnexo = () => <Icone><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5" /></Icone>;
 export const IconeEnviar = () => <Icone><path d="M12 19V5M5 12l7-7 7 7" /></Icone>;
 export const IconeCopiar = () => <Icone><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></Icone>;
 export const IconeFechar = () => <Icone><path d="M6 6l12 12M18 6L6 18" /></Icone>;

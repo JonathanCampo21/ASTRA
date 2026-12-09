@@ -11,7 +11,7 @@ export const FERRAMENTAS: Record<string, string> = {
   buscar_notas: "procurando no Obsidian", ler_nota: "lendo a nota", criar_nota: "criando uma nota",
   anexar_nota: "escrevendo na nota", abrir_programa: "abrindo o programa", abrir_site: "abrindo o site",
   midia: "controlando a música", bloquear_pc: "bloqueando o PC", noticias: "lendo as notícias",
-  resumo_do_dia: "montando o resumo do dia",
+  resumo_do_dia: "montando o resumo do dia", ler_imagem: "olhando a imagem", converter_imagem: "convertendo a imagem",
 };
 
 let proximoId = 1;

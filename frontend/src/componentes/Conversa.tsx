@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import type { Mensagem } from "../tipos";
 import { MensagemAstra } from "./MensagemAstra";
-import { IconeEnviar, IconeMicrofone } from "../icones";
+import { IconeAnexo, IconeEnviar, IconeFechar, IconeMicrofone } from "../icones";
+import { prepararImagem, MAX_IMAGENS } from "../imagens";
 
 const APARELHOS: Record<string, string> = {
   celular: "pelo celular", tv: "pela TV", tablet: "pelo tablet", computador: "pelo computador",
@@ -18,7 +19,7 @@ interface Props {
   nome: string;
   mensagens: Mensagem[];
   ocupada: boolean;
-  aoEnviar: (texto: string) => void;
+  aoEnviar: (texto: string, imagens?: string[]) => void;
   aoOuvir: (texto: string) => void;
   microfone: boolean;
   ouvindo: boolean;
@@ -47,28 +48,87 @@ function BoasVindas({ tv, nome, aoEnviar }: { tv: boolean; nome: string; aoEnvia
 
 function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofone }: PropsEntrada) {
   const [texto, setTexto] = useState("");
+  const [imagens, setImagens] = useState<string[]>([]);
+  const [carregando, setCarregando] = useState(0);
+  const [arrastando, setArrastando] = useState(false);
+  const [aviso, setAviso] = useState("");
   const mostrado = ouvindo ? ditado : texto;
   const caixa = useRef<HTMLTextAreaElement>(null);
+  const seletor = useRef<HTMLInputElement>(null);
   // a caixa cresce conforme o texto
   useLayoutEffect(() => {
     const c = caixa.current!;
     c.style.height = "auto";
     if (mostrado) c.style.height = c.scrollHeight + "px";
   }, [mostrado]);
+  async function anexar(arquivos: File[]) {
+    const fotos = arquivos.filter((f) => f.type.startsWith("image/") || /\.(heic|heif|avif|tiff?)$/i.test(f.name));
+    if (!fotos.length) return false;
+    const vagas = MAX_IMAGENS - imagens.length;
+    if (vagas <= 0 || fotos.length > vagas) setAviso(`No máximo ${MAX_IMAGENS} imagens por mensagem.`);
+    const escolhidas = fotos.slice(0, Math.max(0, vagas));
+    setCarregando((n) => n + escolhidas.length);
+    for (const f of escolhidas) {
+      try {
+        const url = await prepararImagem(f);
+        setImagens((l) => (l.length < MAX_IMAGENS ? [...l, url] : l));
+      } catch (e) {
+        setAviso((e as Error).message);
+      } finally {
+        setCarregando((n) => n - 1);
+      }
+    }
+    caixa.current?.focus();
+    return true;
+  }
+  function colar(e: ClipboardEvent) {
+    const arquivos = [...e.clipboardData.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean) as File[];
+    if (arquivos.some((f) => f.type.startsWith("image/"))) { e.preventDefault(); anexar(arquivos); }
+  }
+  function soltar(e: DragEvent) {
+    e.preventDefault(); setArrastando(false);
+    anexar([...e.dataTransfer.files]);
+  }
+  const pronto = !ocupada && !carregando && (!!mostrado.trim() || imagens.length > 0);
   function enviar(e?: FormEvent) {
     e?.preventDefault();
-    if (ocupada || !texto.trim()) return;
-    aoEnviar(texto);
-    setTexto("");
+    if (!pronto || ouvindo) return;
+    aoEnviar(texto, imagens);
+    setTexto(""); setImagens([]); setAviso("");
   }
   function tecla(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); enviar(); }
   }
   return (
     <>
-      <form className={`entrada${ouvindo ? " ouvindo" : ""}`} onSubmit={enviar} onClick={() => caixa.current?.focus()}>
-        <textarea ref={caixa} rows={1} value={mostrado} onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} readOnly={ouvindo}
-          placeholder={ouvindo ? "Ouvindo… pode falar" : "Como posso ajudar?"} title="Enter envia · Shift+Enter quebra linha" autoComplete="off" />
+      <form className={`entrada${ouvindo ? " ouvindo" : ""}${arrastando ? " arrastando" : ""}`} onSubmit={enviar}
+        onClick={() => caixa.current?.focus()}
+        onDragOver={(e) => { if ([...e.dataTransfer.items].some((i) => i.kind === "file")) { e.preventDefault(); setArrastando(true); } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setArrastando(false); }}
+        onDrop={soltar}>
+        {(imagens.length > 0 || carregando > 0) && (
+          <div className="anexos">
+            {imagens.map((url, i) => (
+              <figure key={i} className="anexo">
+                <img src={url} alt={`Imagem ${i + 1}`} />
+                <button type="button" aria-label="Tirar imagem" title="Tirar imagem"
+                  onClick={(e) => { e.stopPropagation(); setImagens((l) => l.filter((_, j) => j !== i)); }}><IconeFechar /></button>
+              </figure>
+            ))}
+            {Array.from({ length: carregando }, (_, i) => <figure key={"c" + i} className="anexo carregando" aria-label="Preparando imagem" />)}
+          </div>
+        )}
+        {!tv && (
+          <>
+            <button type="button" className="anexar" aria-label="Anexar imagem" title="Anexar imagem (ou cole com Ctrl+V)"
+              onClick={(e) => { e.stopPropagation(); seletor.current?.click(); }}><IconeAnexo /></button>
+            <input ref={seletor} type="file" accept="image/*,.heic,.heif" multiple hidden
+              onChange={(e) => { anexar([...(e.target.files || [])]); e.target.value = ""; }} />
+          </>
+        )}
+        <textarea ref={caixa} rows={1} value={mostrado} onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} onPaste={colar} readOnly={ouvindo}
+          placeholder={ouvindo ? "Ouvindo… pode falar" : imagens.length ? "Pergunte algo sobre a imagem" : "Como posso ajudar?"}
+          title="Enter envia · Shift+Enter quebra linha · Ctrl+V cola imagem" autoComplete="off" />
         <div className="entrada-barra">
           {ouvindo && <span className="ouvindo-rotulo"><i />Ouvindo</span>}
           <span className="espaco" />
@@ -77,8 +137,10 @@ function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofon
               aria-label={ouvindo ? "Parar de ouvir" : "Falar com a ASTRA"} aria-pressed={ouvindo}
               title={ouvindo ? "Parar de ouvir (Esc)" : "Conversar por voz"}><IconeMicrofone /></button>
           )}
-          <button type="submit" className="enviar" aria-label="Enviar" disabled={ocupada || !mostrado.trim()}><IconeEnviar /></button>
+          <button type="submit" className="enviar" aria-label="Enviar" disabled={!pronto}><IconeEnviar /></button>
         </div>
+        {aviso && <p className="aviso-anexo">{aviso}</p>}
+        {arrastando && <div className="solte-aqui">Solte a imagem aqui</div>}
       </form>
       {!tv && <p className="dica-entrada">A ASTRA pode errar. Confira o que for importante.</p>}
     </>
@@ -99,7 +161,12 @@ export function Conversa({ tv, nome, mensagens, ocupada, aoEnviar, aoOuvir, ...v
         {mensagens.length === 0 && <BoasVindas tv={tv} nome={nome} aoEnviar={aoEnviar} />}
         {visiveis.map((m) =>
           m.papel === "usuario" ? (
-            <div key={m.id} className="msg usuario">
+            <div key={m.id} className={`msg usuario${m.imagens?.length ? " com-imagens" : ""}`}>
+              {!!m.imagens?.length && (
+                <div className="imagens-msg">
+                  {m.imagens.map((url, i) => <a key={i} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Imagem ${i + 1}`} /></a>)}
+                </div>
+              )}
               {m.texto}
               {m.aparelho && APARELHOS[m.aparelho] && <small className="origem">{APARELHOS[m.aparelho]}</small>}
             </div>

@@ -62,6 +62,8 @@ PADROES: dict[str, Any] = {
         "trechos_por_pergunta": 4,
         "distancia_maxima": 0.6,
         "tamanho_max_mb": 30,
+        "ler_imagens": True,
+        "modelo_visao": "qwen2.5vl:7b",
     },
     "servidor": {"host": "127.0.0.1", "porta": 8800, "senha": "", "abrir_navegador": True},
     "finetune": {

@@ -21,6 +21,7 @@ from typing import Callable
 from astra.coletor import Documento
 from astra.memoria import Embedder, Memoria, Trecho
 from astra.textos import normalizar
+from astra.visao import IMAGENS, ModeloVisaoIndisponivel
 
 EXTENSOES_TEXTO = {
     # textos e dados
@@ -39,10 +40,9 @@ EXTENSOES_DOCUMENTO = {
 }
 EXTENSOES = EXTENSOES_TEXTO | EXTENSOES_DOCUMENTO
 # o que nunca é texto (não adianta tentar ler)
-BINARIOS = {".exe", ".dll", ".msi", ".zip", ".rar", ".7z", ".gz", ".tar", ".iso", ".png", ".jpg", ".jpeg", ".gif",
-            ".webp", ".bmp", ".ico", ".heic", ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".mp4", ".mkv", ".avi", ".mov",
+BINARIOS = {".exe", ".dll", ".msi", ".zip", ".rar", ".7z", ".gz", ".tar", ".iso", ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".mp4", ".mkv", ".avi", ".mov",
             ".webm", ".ttf", ".otf", ".woff", ".woff2", ".pyc", ".db", ".sqlite", ".bin", ".dat", ".lnk", ".tmp"}
-DESCRICAO_TIPOS = ("PDF, Word (.docx e .doc), Excel (.xlsx e .xls), PowerPoint, LibreOffice, RTF, e-book (.epub), "
+DESCRICAO_TIPOS = ("imagens (PNG, JPG, HEIC do iPhone, WEBP, GIF, TIFF...), PDF (inclusive escaneado), Word (.docx e .doc), Excel (.xlsx e .xls), PowerPoint, LibreOffice, RTF, e-book (.epub), "
                    "e-mail (.eml e .msg), CSV, TXT, Markdown, HTML, JSON, legendas, código e qualquer outro arquivo de texto")
 PREFIXO = "acervo://"
 MAX_LINHAS_PLANILHA = 20000
@@ -281,7 +281,7 @@ class Acervo:
     def __init__(self, pasta: Path, pasta_indice: Path, embedder: Embedder,
                  tamanho_trecho: int = 1200, sobreposicao: int = 200, tamanho_max_mb: float = 30,
                  colecao: str = "acervo", url_de: Callable[[str], str] | None = None,
-                 extensoes: set[str] | None = None):
+                 extensoes: set[str] | None = None, visao=None):
         """`url_de` e `extensoes` permitem usar a mesma classe para outras pastas (ex.: o vault do Obsidian)."""
         pasta.mkdir(parents=True, exist_ok=True)
         self.pasta = pasta.resolve()
@@ -290,6 +290,7 @@ class Acervo:
         self._url = url_de or (lambda rel: PREFIXO + rel)
         self.extensoes = extensoes or EXTENSOES
         self.aceitar_texto = extensoes is None  # o Obsidian lê só .md; o acervo aceita qualquer texto
+        self.visao = visao  # lê imagens e PDFs escaneados (astra.visao.Visao); None = não lê
         self.arq_estado = pasta_indice / "estado.json"
         self.tamanho_max = tamanho_max_mb * 1024 * 1024
         self.estado: dict[str, dict] = {}
@@ -309,6 +310,8 @@ class Acervo:
         ext = arq.suffix.lower()
         if ext in self.extensoes:
             return True
+        if ext in IMAGENS:
+            return self.visao is not None
         if not self.aceitar_texto or ext in BINARIOS:
             return False
         if inicio is None:
@@ -329,16 +332,31 @@ class Acervo:
         rel = self._relativo(arq)
         url = self._url(rel)
         self.memoria.remover(url)
-        texto = normalizar(extrair_texto(arq))
+        st = arq.stat()
+        try:
+            texto = normalizar(self._extrair(arq))
+        except ModeloVisaoIndisponivel as e:
+            # o modelo de visão ainda está chegando: guarda como pendente e relê depois
+            self.estado[rel] = {"mtime": 0, "tamanho": st.st_size, "trechos": 0, "pendente": str(e)}
+            self._salvar_estado()
+            return 0
         n = 0
         if texto:
             doc = Documento(url=url, titulo=rel, texto=texto, tema="acervo",
                             data_coleta=datetime.now(timezone.utc).isoformat(timespec="seconds"))
             n = self.memoria.adicionar(doc)
-        st = arq.stat()
         self.estado[rel] = {"mtime": st.st_mtime, "tamanho": st.st_size, "trechos": n}
         self._salvar_estado()
         return n
+
+    def _extrair(self, arq: Path) -> str:
+        ext = arq.suffix.lower()
+        if ext in IMAGENS:
+            return self.visao.ler_imagem(arq) if self.visao else ""
+        texto = extrair_texto(arq)
+        if ext == ".pdf" and self.visao and len(texto.strip()) < 40:
+            return self.visao.ler_pdf_escaneado(arq)  # PDF escaneado: lê as páginas como imagem
+        return texto
 
     def _sincronizar(self, log: Callable[[str], None] = print) -> ResultadoSync:
         """Indexa arquivos novos/alterados e esquece os que foram apagados da pasta."""
@@ -387,7 +405,8 @@ class Acervo:
             indexado = bool(info and info["mtime"] == st.st_mtime and info["tamanho"] == st.st_size)
             saida.append({"caminho": rel, "tamanho": st.st_size,
                           "modificado": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
-                          "trechos": info["trechos"] if info else 0, "indexado": indexado})
+                          "trechos": info["trechos"] if info else 0, "indexado": indexado,
+                          **({"aviso": info["pendente"]} if info and info.get("pendente") else {})})
         return saida
 
     def caminho_seguro(self, relativo: str) -> Path:

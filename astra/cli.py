@@ -58,9 +58,18 @@ def cmd_doctor(cfg: Config, args) -> None:
     except OllamaIndisponivel as e:
         console.print(f"[red]{e}[/red]")
         return
-    for m in (cfg.modelo_chat, cfg["modelo_embeddings"]):
+    for m in _modelos(cfg):
         ok = any(i == m or i == f"{m}:latest" or i.split(":")[0] == m for i in instalados)
         console.print(f"  {'[green]✓' if ok else '[red]✗'} {m}[/]" + ("" if ok else "  → rode: python -m astra instalar"))
+
+
+def _modelos(cfg: Config) -> list[str]:
+    """Modelos que a ASTRA usa: conversa, embeddings e (se ligado) o de visão, que lê imagens."""
+    lista = [cfg.modelo_chat, cfg["modelo_embeddings"]]
+    ac = cfg.get("acervo") or {}
+    if ac.get("ler_imagens", True) and ac.get("modelo_visao"):
+        lista.append(ac["modelo_visao"])
+    return lista
 
 
 def cmd_instalar(cfg: Config, args) -> None:
@@ -71,7 +80,7 @@ def cmd_instalar(cfg: Config, args) -> None:
     except OllamaIndisponivel as e:
         console.print(f"[red]{e}[/red]")
         sys.exit(1)
-    for m in (cfg.modelo_chat, cfg["modelo_embeddings"]):
+    for m in _modelos(cfg):
         if any(i == m or i == f"{m}:latest" for i in instalados):
             console.print(f"[green]✓ {m}[/green] já está instalado")
             continue
