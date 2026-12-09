@@ -49,7 +49,7 @@ local:
 
 # --- Obsidian (opcional) --------------------------------------
 obsidian:
-  vault: ""                       # pasta do seu vault, ex.: "C:/Users/voce/Documents/Obsidian/MeuVault"
+  vault: 'C:\Users\Jonathan Campos\Desktop\info test obisidian\Infos test'   # pasta do seu vault
   pasta: "ASTRA"                  # onde ela cria as notas novas
   nota_diaria: "Diário/{data}.md" # nota de "hoje" ({data} vira 2026-12-09)
 
