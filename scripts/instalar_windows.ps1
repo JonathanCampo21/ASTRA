@@ -12,7 +12,22 @@ if (-not $py) {
     Write-Host "Feche e abra o PowerShell de novo e rode este script outra vez." -ForegroundColor Yellow
     exit 1
 }
+# Prefere versões testadas (3.12/3.13). O "py" sozinho pegaria a mais nova instalada (ex.: 3.14).
 $pyexe = $py.Source
+$pyver = @()
+if ($py.Name -eq "py.exe") {
+    $ErrorActionPreference = "Continue"  # "py -3.12" reclama no stderr quando a versão não existe
+    foreach ($v in "3.12", "3.13", "3.11", "3.10") {
+        & py "-$v" -c "import sys" 2>$null
+        if ($LASTEXITCODE -eq 0) { $pyver = @("-$v"); break }
+    }
+    if (-not $pyver) {
+        Write-Host "Aviso: não achei o Python 3.12. Vou usar o mais novo instalado, mas algumas peças podem falhar." -ForegroundColor Yellow
+        Write-Host "Recomendado: winget install -e --id Python.Python.3.12" -ForegroundColor Yellow
+    }
+    $ErrorActionPreference = "Stop"
+}
+Write-Host ("Usando: " + (& $pyexe @pyver --version))
 
 Write-Host "==> Verificando Ollama" -ForegroundColor Cyan
 if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
@@ -23,7 +38,7 @@ if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
 }
 
 Write-Host "==> Criando ambiente virtual .venv" -ForegroundColor Cyan
-& $pyexe -m venv .venv
+& $pyexe @pyver -m venv .venv
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
 & .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
