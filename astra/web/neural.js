@@ -166,7 +166,7 @@ window.Neural = (() => {
     ctx.globalCompositeOperation = "lighter";
 
     // halo e núcleo
-    const nucleoForca = estado.nucleo + energiaNucleo * 0.6;
+    const nucleoForca = (estado.nucleo + energiaNucleo * 0.6) * (largura < 200 ? 0.45 : 1); // pequena: menos brilho
     const g = ctx.createRadialGradient(largura / 2, altura / 2, 0, largura / 2, altura / 2, raio * 1.5);
     g.addColorStop(0, css(cor1, 0.55 * nucleoForca));
     g.addColorStop(0.18, css(cor2, 0.35 * nucleoForca));
@@ -214,7 +214,7 @@ window.Neural = (() => {
     const base = Math.max(3, raio / 26);
     for (const n of ordem) {
       const prof = (n.pz + 1) / 2;
-      let tam = base * n.esc * (n.camada === 1 ? 1 : n.camada === 2 ? 0.8 : 3.2) * (1 + n.energia * 1.6);
+      let tam = base * n.esc * (n.camada === 1 ? 1 : n.camada === 2 ? 0.8 : largura < 200 ? 1.6 : 3.2) * (1 + n.energia * 1.6);
       if (n.camada === 3) tam *= 1 + energiaNucleo * 0.5 + Math.sin(tempo * estado.resp * 1.5) * 0.06;
       ctx.globalAlpha = n.camada === 3 ? 0.9 : 0.25 + prof * 0.65 + n.energia * 0.3;
       if (sprite) ctx.drawImage(sprite, n.px - tam * 2, n.py - tam * 2, tam * 4, tam * 4);
