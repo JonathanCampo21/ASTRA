@@ -211,7 +211,7 @@ def test_remoto_le_o_endereco(monkeypatch):
     status = {"BackendState": "Running", "Self": {"DNSName": "meu-pc.tail1234.ts.net.", "TailscaleIPs": ["100.64.0.1"]}}
     chamadas = []
 
-    def rodar(exe, *args):
+    def rodar(exe, *args, **kw):
         chamadas.append(args)
         return SimpleNamespace(returncode=0, stdout=json.dumps(status) if args[0] == "status" else "", stderr="")
     monkeypatch.setattr(remoto, "_rodar", rodar)
