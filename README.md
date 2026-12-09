@@ -33,6 +33,11 @@ Nada sai do seu PC, exceto as buscas na web.
 | **Lê o humor de quem pergunta** | Antes de responder, classifica humor (alegre, irritado, triste, ansioso, brincalhão...), intenção e complexidade, e ajusta o tom e o tamanho da resposta. |
 | **Raciocina passo a passo** | Em perguntas complexas liga o modo "pensar" do modelo (Qwen3 e outros suportam). `/pensar` no chat mostra o raciocínio. |
 | **Ferramentas (agente)** | Decide sozinha quando pesquisar na web, ler uma página, estudar um assunto, calcular, ver data/hora, ler/salvar arquivos, executar Python (desligado por padrão). |
+| **Conversa por voz** | Clique no 🎙️ e fale: ela responde falando e volta a ouvir sozinha, como uma conversa. Silêncio ou `Esc` encerra. |
+| **Lembretes** | "Me lembra de ligar pro cliente amanhã às 9h": na hora, aparece um aviso em todos os aparelhos abertos (e ela fala, se a voz estiver ligada). |
+| **Obsidian** | Lê o seu vault, busca nas notas, cria notas novas e escreve na nota do dia. As fontes abrem direto no Obsidian. |
+| **Controle do PC (Windows)** | Abre programas e sites, controla a música (tocar/pausar, próxima, volume) e bloqueia o PC. |
+| **Notícias e resumo do dia** | "Me dá o resumo do dia": data, clima da sua cidade, lembretes de hoje e as principais notícias. |
 | **Plugins** | Qualquer `.py` em `plugins/` vira ferramenta nova. Veja `plugins/exemplo_cotacao.py`. |
 | **Fine-tuning (opcional)** | Gera perguntas/respostas do que aprendeu e treina um LoRA (Unsloth), que vira um modelo novo no Ollama. |
 
@@ -249,13 +254,56 @@ Abra o navegador da TV e digite o endereço que aparece em **📱 Aparelhos**, t
   remoto, mas o mais prático é perguntar pelo celular e ver a resposta no telão.
 - Ligue **🔊 Voz** na TV para ela ler as respostas pelas caixas de som da TV.
 
-### Fora de casa (opcional)
+### Fora de casa (de qualquer lugar com internet)
 
 Para usar a ASTRA na rua sem abrir portas no roteador, use o [Tailscale](https://tailscale.com)
-(gratuito para uso pessoal): instale no PC e no celular e entre com a mesma conta. Com
-`tailscale serve 8800` no PC, você ganha um endereço `https://` que funciona de qualquer lugar,
-e no celular ela vira um app completo. **Não** redirecione a porta 8800 no roteador: a ASTRA
-não foi feita para ficar exposta na internet.
+(gratuito para uso pessoal). Ele cria uma rede privada só entre os **seus** aparelhos.
+
+1. Instale o Tailscale no PC (tailscale.com/download) e entre com uma conta (Google serve).
+2. Instale o app **Tailscale** no celular e entre com **a mesma conta**.
+3. No painel do Tailscale (login.tailscale.com → DNS), ative **MagicDNS** e **HTTPS Certificates** (uma vez só).
+4. No PC, com a ASTRA rodando:
+
+   ```powershell
+   .\astra.bat remoto ligar      # mostra o endereço https://seu-pc.xxxx.ts.net
+   .\astra.bat remoto status     # vê se está ligado
+   .\astra.bat remoto desligar
+   ```
+
+Abra esse endereço no celular, de qualquer lugar (4G, outro Wi-Fi), com o Tailscale ligado no celular.
+Como é **https**, o microfone do celular também funciona e ela vira um app completo.
+O PC de casa precisa estar ligado e com a ASTRA aberta. **Não** redirecione a porta 8800 no roteador:
+a ASTRA não foi feita para ficar exposta na internet.
+
+## Voz, lembretes, Obsidian e controle do PC
+
+**Conversa por voz.** O botão 🎙️ ao lado da caixa de texto usa o reconhecimento de voz do navegador
+(Chrome e Edge no PC, Chrome no Android, Safari no iPhone; o Firefox não tem). Ela mostra o que está
+ouvindo, envia quando você para de falar, responde em voz alta e volta a ouvir. Fique em silêncio ou
+aperte `Esc` para encerrar. No PC funciona em `localhost`; no celular, só pelo endereço `https` do Tailscale
+(em `http://192.168...` o navegador bloqueia o microfone).
+
+**Lembretes.** Peça do jeito que você fala: "em 20 minutos", "amanhã às 9h", "sexta às 14h", "25/12 às 10h",
+"8 da noite". Também dá para listar e cancelar ("cancela o lembrete do dentista"). Ficam em
+`data/lembretes.json`. Na hora, aparece um aviso em todos os aparelhos com a ASTRA aberta, além de uma
+notificação do sistema, se você permitir. Se nenhum aparelho estiver aberto, o aviso aparece assim que você abrir um.
+
+**Obsidian.** No `config.yaml`:
+
+```yaml
+obsidian:
+  vault: "C:/Users/voce/Documents/MeuVault"   # a pasta do vault
+  pasta: "ASTRA"                               # onde ela cria as notas novas
+  nota_diaria: "Diário/{data}.md"              # nota do dia ("anota na nota de hoje...")
+```
+
+Ela indexa as notas `.md` junto com o acervo (`.\astra.bat servidor` sincroniza ao abrir). Depois é só pedir:
+"o que eu anotei sobre o projeto Lumos?", "cria uma nota com as ideias da reunião", "anota na nota de hoje que...".
+
+**Controle do PC (só Windows).** "Abre o Spotify", "abre o YouTube", "pausa a música", "próxima",
+"aumenta o volume", "bloqueia o PC". Para desligar: `pc: controle: false` no `config.yaml`.
+
+**Sua cidade.** Para o clima e o resumo do dia: `local: cidade: "Curitiba, PR"` no `config.yaml`.
 
 ## Acervo: seus documentos
 
@@ -348,6 +396,6 @@ workspace/            única pasta onde ela pode ler/escrever arquivos
 
 ## Próximos passos sugeridos
 
-Falar com ela pelo microfone no PC (Whisper local), ler PDFs escaneados (OCR), visão (modelos multimodais),
+Agenda e Gmail (Google), palavra de ativação ("ASTRA..."), casa inteligente, ler PDFs escaneados (OCR), visão (modelos multimodais),
 agendador do sistema (Agendador de Tarefas do Windows / cron) para o modo `auto`, e
 avaliação automática da qualidade das respostas.

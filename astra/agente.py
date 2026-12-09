@@ -6,25 +6,37 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
+from urllib.parse import quote
 
 from astra import ferramentas as F
 from astra.acervo import Acervo
 from astra import humor
 from astra.coletor import Coletor, Documento, Registro
 from astra.config import RAIZ, Config
+from astra.lembretes import Lembretes
 from astra.llm import LLM
 from astra.memoria import Memoria, Trecho, formatar_contexto
 from astra.persona import Persona
 
 REGRAS = """Regras:
-- Hoje é {hoje}. Seu conhecimento interno pode estar desatualizado: para fatos recentes, use as ferramentas.
+- Agora é {hoje}. Seu conhecimento interno pode estar desatualizado: para fatos recentes, use as ferramentas.
 - Se houver "Conhecimento" abaixo e ele for útil, use-o e cite as fontes como [1], [2].
 - Fontes que começam com acervo:// são documentos do próprio usuário (o acervo): dê prioridade a elas
   em perguntas sobre os assuntos, arquivos e projetos dele.
 - Nunca invente fontes, links ou números. Se não souber e não conseguir descobrir, diga.
 - Use ferramentas quando ajudarem (pesquisar, calcular, ler páginas, lembrar fatos do usuário).
 - Para tempo, clima, temperatura ou chuva, use a ferramenta `clima` (dados ao vivo); nunca chute a temperatura.
-- Quando o usuário contar algo duradouro sobre si, use a ferramenta `lembrar`."""
+- Quando o usuário contar algo duradouro sobre si, use a ferramenta `lembrar`.
+- "Me lembra / me avisa às X" é um lembrete com hora: use `criar_lembrete` (não `lembrar`).
+- Fontes que começam com obsidian:// são notas do Obsidian do usuário.
+- Você roda no computador do usuário e pode controlá-lo (abrir programas e sites, música, volume) com as ferramentas.
+- Se o usuário estiver falando por voz, responda curto e natural, como numa conversa falada."""
+
+
+def _agora() -> str:
+    dias = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
+    a = datetime.now()
+    return f"{dias[a.weekday()]}, {a:%d/%m/%Y %H:%M}"
 
 
 @dataclass
@@ -52,12 +64,30 @@ class Astra:
         self.acervo = Acervo(c.pasta_acervo, dados / "acervo_indice", self.llm.embeddings,
                              c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"],
                              ac.get("tamanho_max_mb", 30))
+        self.lembretes = Lembretes(dados / "lembretes.json")
+        self.obsidian = self._abrir_obsidian()
         self.persona = Persona(dados / "persona.json", c["nome"], c["personalidade"], c["idioma"])
         self.pasta_trabalho = c.pasta_trabalho
         self.pasta_conversas = dados / "conversas"
         self.pasta_conversas.mkdir(exist_ok=True)
         self.plugins = F.carregar_plugins((c.caminho.parent if c.caminho else RAIZ) / "plugins")
         self.historico: list[dict] = []
+
+    def _abrir_obsidian(self) -> Acervo | None:
+        """O vault do Obsidian vira uma segunda memória (só as notas .md, links obsidian:// que abrem o app)."""
+        vault = str(self.cfg.get("obsidian", {}).get("vault", "") or "").strip()
+        if not vault:
+            return None
+        pasta = Path(vault).expanduser()
+        if not pasta.is_dir():
+            self.log(f"[yellow]Obsidian: a pasta do vault não existe: {pasta}[/yellow]")
+            return None
+        nome = pasta.name
+        c = self.cfg
+        return Acervo(pasta, c.pasta_dados / "obsidian_indice", self.llm.embeddings,
+                      c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"], 10, colecao="obsidian",
+                      url_de=lambda rel: f"obsidian://open?vault={quote(nome)}&file={quote(rel.removesuffix('.md'))}",
+                      extensoes={".md"})
 
     # ---------------- aprendizado ----------------
     def indexar(self, doc: Documento) -> int:
@@ -85,17 +115,25 @@ class Astra:
         """Junta o que for relevante do acervo e da memória da internet, do mais parecido ao menos."""
         mem, ac = self.cfg["memoria"], self.cfg["acervo"]
         trechos = self.acervo.buscar(pergunta, ac["trechos_por_pergunta"], ac["distancia_maxima"])
+        if self.obsidian:
+            trechos += self.obsidian.buscar(pergunta, ac["trechos_por_pergunta"], ac["distancia_maxima"])
         trechos += self.memoria.buscar(pergunta, mem["trechos_por_pergunta"], mem["distancia_maxima"])
         trechos.sort(key=lambda t: t.distancia)
         return trechos[:max(mem["trechos_por_pergunta"], ac["trechos_por_pergunta"]) + 2]
 
     def sincronizar_acervo(self):
-        return self.acervo.sincronizar(log=self.log)
+        r = self.acervo.sincronizar(log=self.log)
+        if self.obsidian:
+            self.log("Obsidian:")
+            ro = self.obsidian.sincronizar(log=self.log)
+            r.novos += ro.novos; r.atualizados += ro.atualizados; r.removidos += ro.removidos
+            r.trechos += ro.trechos; r.erros += ro.erros
+        return r
 
     # ---------------- conversa ----------------
     def _sistema(self, leitura: humor.Leitura, trechos: list[Trecho]) -> str:
         partes = [self.persona.prompt_sistema(),
-                  REGRAS.format(hoje=datetime.now().strftime("%d/%m/%Y")),
+                  REGRAS.format(hoje=_agora()),
                   leitura.instrucoes()]
         if leitura.precisa_informacao_atual and not trechos:
             partes.append("Esta pergunta parece precisar de informação atual: considere usar `buscar_web`.")

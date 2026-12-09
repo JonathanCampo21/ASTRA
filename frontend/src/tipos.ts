@@ -1,6 +1,8 @@
 import type { EstadoVisual } from "./visual/rede-neural";
 export type { EstadoVisual };
 
+export interface Aviso { id: number; titulo: string; texto: string; tipo?: "lembrete" | "erro" }
+
 export type Modo = "normal" | "tv";
 
 export interface Fonte {
@@ -8,6 +10,7 @@ export interface Fonte {
   url?: string;
   acervo?: boolean;
   caminho?: string;
+  tipo?: "acervo" | "obsidian" | "web";
 }
 
 /** Eventos que o servidor manda durante uma resposta (NDJSON em /api/conversa e SSE em /api/eventos). */
@@ -20,7 +23,8 @@ export type Evento =
   | { tipo: "texto"; texto: string; origem?: string }
   | { tipo: "fim"; texto?: string; fontes?: Fonte[]; origem?: string }
   | { tipo: "erro"; erro: string; origem?: string }
-  | { tipo: "nova"; origem?: string };
+  | { tipo: "nova"; origem?: string }
+  | { tipo: "lembrete"; id: string; texto: string; quando: string; origem?: string };
 
 export interface Mensagem {
   id: number;

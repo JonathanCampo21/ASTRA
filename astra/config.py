@@ -32,6 +32,8 @@ PADROES: dict[str, Any] = {
         "historico_mensagens": 20,
     },
     "local": {"cidade": ""},  # cidade padrão para a ferramenta de clima
+    "obsidian": {"vault": "", "pasta": "ASTRA", "nota_diaria": "Diário/{data}.md"},
+    "pc": {"controle": True},  # abrir programas e sites, música, volume, bloquear a tela (Windows)
     "ferramentas": {"pasta_trabalho": "workspace", "permitir_codigo": False, "desligadas": []},
     "coleta": {
         "resultados_por_tema": 8,
@@ -94,6 +96,9 @@ class Config:
         if p.exists():
             dados = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
         return cls(dados, p)
+
+    def get(self, chave: str, padrao: Any = None) -> Any:
+        return self.dados.get(chave, padrao)
 
     def __getitem__(self, chave: str) -> Any:
         return self.dados[chave]

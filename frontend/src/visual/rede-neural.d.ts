@@ -1,4 +1,4 @@
-export type EstadoVisual = "parada" | "pensando" | "ferramenta" | "falando" | "erro";
+export type EstadoVisual = "parada" | "ouvindo" | "pensando" | "ferramenta" | "falando" | "erro";
 export interface RedeNeural {
   estado(nome: EstadoVisual): void;
   pulso(forca?: number): void;

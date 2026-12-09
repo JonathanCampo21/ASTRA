@@ -1,15 +1,16 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Mensagem } from "../tipos";
 import { MensagemAstra } from "./MensagemAstra";
-import { IconeEnviar } from "../icones";
+import { IconeEnviar, IconeMicrofone } from "../icones";
 
 const APARELHOS: Record<string, string> = {
   celular: "📱 pelo celular", tv: "📺 pela TV", tablet: "📱 pelo tablet", computador: "💻 pelo computador",
 };
 const SUGESTOES = [
+  "Me dá o resumo do dia",
+  "Me lembra de beber água em 30 minutos",
+  "Quais as notícias de tecnologia de hoje?",
   "O que tem no meu acervo?",
-  "Pesquise as últimas notícias de tecnologia",
-  "Anote que a reunião com o cliente é sexta às 14h",
 ];
 
 interface Props {
@@ -19,7 +20,12 @@ interface Props {
   ocupada: boolean;
   aoEnviar: (texto: string) => void;
   aoOuvir: (texto: string) => void;
+  microfone: boolean;
+  ouvindo: boolean;
+  ditado: string;
+  aoMicrofone: () => void;
 }
+type PropsEntrada = Pick<Props, "tv" | "ocupada" | "aoEnviar" | "microfone" | "ouvindo" | "ditado" | "aoMicrofone">;
 
 function BoasVindas({ tv, nome, aoEnviar }: { tv: boolean; nome: string; aoEnviar: (t: string) => void }) {
   return (
@@ -29,7 +35,7 @@ function BoasVindas({ tv, nome, aoEnviar }: { tv: boolean; nome: string; aoEnvia
         <p>Pergunte pelo celular ou pelo computador: a conversa aparece aqui, ao vivo. Ou escreva com o controle remoto aqui embaixo.</p>
       ) : (
         <>
-          <p>Pergunte qualquer coisa. Eu procuro no seu acervo, no que aprendi da internet e, se precisar, pesquiso na hora.</p>
+          <p>Pergunte qualquer coisa, por texto ou por voz. Eu procuro no seu acervo e nas suas notas, pesquiso na internet, crio lembretes e controlo o PC.</p>
           <div className="sugestoes">
             {SUGESTOES.map((s) => <button key={s} className="sugestao" onClick={() => aoEnviar(s)}>{s}</button>)}
           </div>
@@ -39,15 +45,16 @@ function BoasVindas({ tv, nome, aoEnviar }: { tv: boolean; nome: string; aoEnvia
   );
 }
 
-function Entrada({ tv, ocupada, aoEnviar }: { tv: boolean; ocupada: boolean; aoEnviar: (t: string) => void }) {
+function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofone }: PropsEntrada) {
   const [texto, setTexto] = useState("");
+  const mostrado = ouvindo ? ditado : texto;
   const caixa = useRef<HTMLTextAreaElement>(null);
   // a caixa cresce conforme o texto
   useLayoutEffect(() => {
     const c = caixa.current!;
     c.style.height = "auto";
-    if (texto) c.style.height = c.scrollHeight + "px";
-  }, [texto]);
+    if (mostrado) c.style.height = c.scrollHeight + "px";
+  }, [mostrado]);
   function enviar(e?: FormEvent) {
     e?.preventDefault();
     if (ocupada || !texto.trim()) return;
@@ -59,20 +66,25 @@ function Entrada({ tv, ocupada, aoEnviar }: { tv: boolean; ocupada: boolean; aoE
   }
   return (
     <>
-      <form className="entrada" onSubmit={enviar}>
-        <textarea ref={caixa} rows={1} value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla}
-          placeholder="Escreva para a ASTRA…" title="Enter envia · Shift+Enter quebra linha" autoComplete="off" />
+      <form className={`entrada${ouvindo ? " ouvindo" : ""}`} onSubmit={enviar}>
+        <textarea ref={caixa} rows={1} value={mostrado} onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} readOnly={ouvindo}
+          placeholder={ouvindo ? "Ouvindo… pode falar" : "Escreva ou fale com a ASTRA…"} title="Enter envia · Shift+Enter quebra linha" autoComplete="off" />
+        {microfone && (
+          <button type="button" className={`microfone${ouvindo ? " ativo" : ""}`} onClick={aoMicrofone}
+            aria-label={ouvindo ? "Parar de ouvir" : "Falar com a ASTRA"} aria-pressed={ouvindo}
+            title={ouvindo ? "Parar de ouvir (Esc)" : "Falar: ela responde falando e continua ouvindo"}><IconeMicrofone /></button>
+        )}
         <button type="submit" className="enviar" aria-label="Enviar" disabled={ocupada}><IconeEnviar /></button>
       </form>
       {!tv && (
-        <p className="dica-entrada"><kbd>Enter</kbd> envia · <kbd>Shift</kbd>+<kbd>Enter</kbd> quebra linha · a ASTRA pode errar, confira o que for importante</p>
+        <p className="dica-entrada"><kbd>Enter</kbd> envia · <kbd>Shift</kbd>+<kbd>Enter</kbd> quebra linha{microfone && <> · 🎙️ conversa por voz</>} · a ASTRA pode errar, confira o que for importante</p>
       )}
     </>
   );
 }
 
 /** Coluna da conversa: mensagens e caixa de pergunta. */
-export function Conversa({ tv, nome, mensagens, ocupada, aoEnviar, aoOuvir }: Props) {
+export function Conversa({ tv, nome, mensagens, ocupada, aoEnviar, aoOuvir, ...voz }: Props) {
   const lista = useRef<HTMLDivElement>(null);
   const visiveis = tv ? mensagens.slice(-6) : mensagens; // a TV mostra só o fim da conversa
   useLayoutEffect(() => {
@@ -94,7 +106,7 @@ export function Conversa({ tv, nome, mensagens, ocupada, aoEnviar, aoOuvir }: Pr
           ),
         )}
       </div>
-      <Entrada tv={tv} ocupada={ocupada} aoEnviar={aoEnviar} />
+      <Entrada tv={tv} ocupada={ocupada} aoEnviar={aoEnviar} {...voz} />
     </section>
   );
 }

@@ -61,7 +61,7 @@ export function MensagemAstra({ msg, tv, aoOuvir }: Props) {
           <ol>
             {msg.fontes.map((f, i) => (
               <li key={i}>
-                <span className="tipo">{f.acervo ? "acervo" : "web"}</span>
+                <span className={`tipo ${f.tipo || ""}`}>{f.tipo || (f.acervo ? "acervo" : "web")}</span>
                 <a href={hrefDaFonte(f)} target="_blank" rel="noopener">{f.titulo || f.url}</a>
               </li>
             ))}

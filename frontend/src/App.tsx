@@ -1,16 +1,18 @@
 // ASTRA — interface (computador, celular e TV). Conversa com o servidor em Python (FastAPI).
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { Estado, EstadoVisual, Evento, Mensagem, Modo } from "./tipos";
+import type { Aviso, Estado, EstadoVisual, Evento, Mensagem, Modo } from "./tipos";
 import type { RedeNeural } from "./visual/rede-neural";
 import { CLIENTE, api, definirSenha, json, lerLinhas, quandoPrecisarDeSenha, senhaAtual } from "./api";
 import { conversa, FERRAMENTAS, novaMensagem } from "./conversa";
 import { calar, falar, liberarAudio } from "./voz";
+import { ERROS_MICROFONE, notificar, ouvir, pedirNotificacoes, temMicrofone } from "./ouvir";
 import { Estrelas } from "./componentes/Estrelas";
 import { Topo } from "./componentes/Topo";
 import { Presenca } from "./componentes/Presenca";
 import { Conversa } from "./componentes/Conversa";
 import { PainelAcervo } from "./componentes/PainelAcervo";
 import { DialogoAparelhos, DialogoSenha } from "./componentes/Dialogos";
+import { Avisos } from "./componentes/Avisos";
 
 type Fim = { fim: true; texto?: string; erro?: boolean } | null;
 
@@ -29,11 +31,23 @@ export function App({ modo }: { modo: Modo }) {
   const [aparelhosAberto, setAparelhosAberto] = useState(false);
   const [senhaAberta, setSenhaAberta] = useState(false);
   const [versaoSenha, setVersaoSenha] = useState(0);
+  const [ouvindo, setOuvindo] = useState(false);
+  const [ditado, setDitado] = useState("");
+  const [avisos, setAvisos] = useState<Aviso[]>([]);
 
   const rede = useRef<RedeNeural | null>(null);
   const vozRef = useRef(voz);
   vozRef.current = voz;
   const liberarSenha = useRef<() => void>(() => {});
+  const pararDeOuvir = useRef<(() => void) | null>(null);
+  const conversaPorVoz = useRef(false); // falou pelo microfone: ela responde falando e volta a ouvir
+
+  // ---------------- avisos (lembretes e problemas)
+  const avisar = useCallback((titulo: string, texto: string, tipo?: Aviso["tipo"]) => {
+    const id = Date.now() + Math.random();
+    setAvisos((a) => [...a.slice(-3), { id, titulo, texto, tipo }]);
+    if (tipo !== "lembrete") setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), 9000);
+  }, []);
 
   // ---------------- estado visual (a rede neural e as cores seguem o <body>)
   const definirEstado = useCallback((nome: EstadoVisual, texto: string) => setVisual({ nome, texto }), []);
@@ -76,7 +90,7 @@ export function App({ modo }: { modo: Modo }) {
     falar(texto, {
       inicio: () => definirEstado("falando", "Falando…"),
       palavra: () => pulsar(0.07),
-      fim: pronta,
+      fim: () => { pronta(); if (conversaPorVoz.current) setTimeout(() => comecarAOuvirRef.current(), 250); },
     });
   }, [definirEstado, pronta]);
   function alternarVoz() {
@@ -85,6 +99,43 @@ export function App({ modo }: { modo: Modo }) {
     localStorage.setItem(tv ? "astra-voz-tv" : "astra-voz", nova ? "1" : "0");
     if (nova) liberarAudio(); else calar();
   }
+  // ---------------- microfone
+  const comecarAOuvirRef = useRef<() => void>(() => {});
+  function comecarAOuvir() {
+    if (pararDeOuvir.current) return;
+    calar();
+    setOuvindo(true); setDitado("");
+    definirEstado("ouvindo", "Ouvindo… pode falar");
+    let ouviuAlgo = false;
+    pararDeOuvir.current = ouvir({
+      parcial: (t) => { setDitado(t); pulsar(0.04); },
+      final: (t) => { ouviuAlgo = true; conversaPorVoz.current = true; enviarRef.current(t); },
+      erro: (codigo) => {
+        conversaPorVoz.current = false;
+        avisar("Microfone", ERROS_MICROFONE[codigo] || `O reconhecimento de voz falhou (${codigo}).`, "erro");
+      },
+      fim: () => {
+        pararDeOuvir.current = null;
+        setOuvindo(false); setDitado("");
+        if (!ouviuAlgo) { conversaPorVoz.current = false; pronta(); } // silêncio encerra o modo conversa
+      },
+    });
+  }
+  comecarAOuvirRef.current = comecarAOuvir;
+  function pararMicrofone() {
+    conversaPorVoz.current = false;
+    pararDeOuvir.current?.();
+    pararDeOuvir.current = null;
+    setOuvindo(false); setDitado("");
+    calar();
+    pronta();
+  }
+  function alternarMicrofone() {
+    liberarAudio();
+    pedirNotificacoes();
+    if (ouvindo || conversaPorVoz.current) pararMicrofone(); else comecarAOuvir();
+  }
+
   function terminou(r: Fim, falarAgora: boolean) {
     if (!r || r.erro) return;
     if (falarAgora && r.texto) falarResposta(r.texto);
@@ -103,6 +154,7 @@ export function App({ modo }: { modo: Modo }) {
         case "pensamento": pulsar(0.02); break;
         case "corrigir": texto = ev.texto || ""; break;
         case "ferramenta":
+          if (ev.nome === "criar_lembrete") pedirNotificacoes();
           estadoAtual = "ferramenta";
           definirEstado("ferramenta", (FERRAMENTAS[ev.nome] || `usando ${ev.nome}`) + "…");
           break;
@@ -123,8 +175,10 @@ export function App({ modo }: { modo: Modo }) {
   }, [definirEstado, pronta]);
 
   // ---------------- conversa desta aba
-  async function enviar(texto: string) {
+  const enviarRef = useRef<(t: string) => void>(() => {});
+  async function enviar(texto: string, digitado = false) {
     if (ocupada || !texto.trim()) return;
+    if (digitado) conversaPorVoz.current = false; // escreveu: sai do modo conversa
     setOcupada(true);
     calar();
     const pergunta = novaMensagem("usuario", texto);
@@ -137,7 +191,9 @@ export function App({ modo }: { modo: Modo }) {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagem: texto }),
       });
       await lerLinhas(r, (ev) => { final = tratar(ev as Evento) || final; });
-      if (final) terminou(final, vozRef.current); else pronta();
+      const porVoz = conversaPorVoz.current;
+      if (final) terminou(final, vozRef.current || porVoz); else pronta();
+      if ((!final || (final as { erro?: boolean }).erro) && porVoz) conversaPorVoz.current = false;
     } catch (e) {
       terminou(tratar({ tipo: "erro", erro: (e as Error).message }), false);
     } finally {
@@ -145,6 +201,8 @@ export function App({ modo }: { modo: Modo }) {
       atualizarStatus();
     }
   }
+
+  enviarRef.current = enviar;
 
   async function novaConversa() {
     await api("/api/nova", { method: "POST" });
@@ -181,6 +239,12 @@ export function App({ modo }: { modo: Modo }) {
     fonte.onmessage = (m) => {
       const ev = JSON.parse(m.data) as Evento;
       if (ev.origem === CLIENTE) return; // esta aba já mostrou
+      if (ev.tipo === "lembrete") {
+        avisar("⏰ Lembrete", ev.texto, "lembrete");
+        notificar("ASTRA · Lembrete", ev.texto);
+        if (vozRef.current) falar(`Lembrete: ${ev.texto}`);
+        return;
+      }
       if (ev.tipo === "usuario") {
         calar();
         const resposta = novaMensagem("astra", "", { digitando: true });
@@ -200,9 +264,16 @@ export function App({ modo }: { modo: Modo }) {
     return () => fonte.close();
   }, [versaoSenha, atualizarStatus, criarTratador]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Esc fecha o acervo
+  const pararMicrofoneRef = useRef(pararMicrofone);
+  pararMicrofoneRef.current = pararMicrofone;
+
+  // Esc fecha o acervo e para de ouvir
   useEffect(() => {
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") setAcervoAberto(false); };
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setAcervoAberto(false);
+      if (pararDeOuvir.current || conversaPorVoz.current) pararMicrofoneRef.current();
+    };
     addEventListener("keydown", tecla);
     return () => removeEventListener("keydown", tecla);
   }, []);
@@ -215,11 +286,13 @@ export function App({ modo }: { modo: Modo }) {
       <main className="palco">
         <Presenca rede={rede} leve={tv} texto={visual.texto} />
         <Conversa tv={tv} nome={status?.nome || "ASTRA"} mensagens={mensagens} ocupada={ocupada}
-          aoEnviar={enviar} aoOuvir={(t) => { calar(); falarResposta(t); }} />
+          aoEnviar={(t) => enviar(t, true)} aoOuvir={(t) => { calar(); falarResposta(t); }}
+          microfone={temMicrofone && !tv} ouvindo={ouvindo} ditado={ditado} aoMicrofone={alternarMicrofone} />
       </main>
       {acervoAberto && <PainelAcervo status={status} aoFechar={() => setAcervoAberto(false)} atualizarStatus={atualizarStatus} />}
       {!tv && <DialogoAparelhos aberto={aparelhosAberto} aoFechar={() => setAparelhosAberto(false)} />}
       <DialogoSenha aberto={senhaAberta} tv={tv} aoEntrar={entrarComSenha} />
+      <Avisos avisos={avisos} aoFechar={(id) => setAvisos((a) => a.filter((x) => x.id !== id))} />
     </>
   );
 }

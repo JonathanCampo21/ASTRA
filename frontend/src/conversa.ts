@@ -7,6 +7,11 @@ export const FERRAMENTAS: Record<string, string> = {
   listar_acervo: "olhando o acervo", guardar_no_acervo: "guardando no acervo", lembrar: "anotando sobre você",
   calcular: "calculando", clima: "vendo o clima", data_hora: "vendo a hora", ler_arquivo: "lendo um arquivo",
   escrever_arquivo: "salvando um arquivo", executar_python: "executando código",
+  criar_lembrete: "criando o lembrete", listar_lembretes: "vendo seus lembretes", cancelar_lembrete: "cancelando o lembrete",
+  buscar_notas: "procurando no Obsidian", ler_nota: "lendo a nota", criar_nota: "criando uma nota",
+  anexar_nota: "escrevendo na nota", abrir_programa: "abrindo o programa", abrir_site: "abrindo o site",
+  midia: "controlando a música", bloquear_pc: "bloqueando o PC", noticias: "lendo as notícias",
+  resumo_do_dia: "montando o resumo do dia",
 };
 
 let proximoId = 1;

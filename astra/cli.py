@@ -318,6 +318,41 @@ def cmd_windows(cfg: Config, args) -> None:
         console.print(f"[red]{e}[/red]")
 
 
+def cmd_remoto(cfg: Config, args) -> None:
+    """Liga/desliga o acesso de qualquer lugar (Tailscale) e mostra o endereço."""
+    from astra import remoto
+    exe = remoto.executavel()
+    if not exe:
+        console.print("O Tailscale não está instalado neste PC.\n"
+                      f"1. Instale: [bold]{remoto.INSTALAR}[/bold] (no PC e no celular) e entre com a mesma conta.\n"
+                      "2. Rode de novo: [bold]astra remoto ligar[/bold]")
+        return
+    porta = cfg["servidor"]["porta"]
+    if args.acao == "ligar":
+        r = remoto.ligar(exe, porta)
+        saida = (r.stdout + r.stderr).strip()
+        if r.returncode != 0:
+            console.print(f"[red]O Tailscale recusou:[/red]\n{saida}")
+            console.print("Se ele mostrar um link pedindo para ativar HTTPS/Serve, abra o link, ative e rode de novo.")
+            return
+        if saida:
+            console.print(saida)
+    elif args.acao == "desligar":
+        remoto.desligar(exe)
+        console.print("Acesso de fora desligado.")
+        return
+    e = remoto.estado(exe)
+    if not e["conectado"]:
+        console.print(f"[yellow]O Tailscale não está conectado.[/yellow] Abra o app do Tailscale e entre na conta. {e.get('erro', '')}")
+        return
+    console.print(f"[green]Endereço de qualquer lugar:[/green] [bold]{e['endereco']}[/bold]")
+    console.print("Abra esse endereço no celular (com o app do Tailscale ligado, na mesma conta). "
+                  "A ASTRA precisa estar aberta neste PC.")
+    if not cfg["servidor"].get("senha"):
+        console.print("[yellow]Dica:[/yellow] defina servidor.senha no config.yaml. Só os seus aparelhos entram na "
+                      "rede Tailscale, mas a senha protege se alguém pegar um deles.")
+
+
 # ------------------------------------------------------------ fine-tuning
 def cmd_dataset(cfg: Config, args) -> None:
     from astra.dataset import gerar_dataset
@@ -379,6 +414,8 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("windows", help="iniciar a ASTRA junto com o Windows e criar atalho")
     p.add_argument("acao", choices=["instalar", "remover", "status"])
     p.add_argument("--rede", action="store_true", help="já iniciar aberta para celular/TV (exige senha)")
+    p = sub.add_parser("remoto", help="usar de qualquer lugar com internet (Tailscale, com HTTPS)")
+    p.add_argument("acao", choices=["ligar", "desligar", "status"], nargs="?", default="status")
     p = sub.add_parser("dataset", help="gera dataset de perguntas/respostas para fine-tuning")
     p.add_argument("-m", "--max", type=int)
     sub.add_parser("finetune", help="treina um LoRA com o dataset e instala no Ollama")
@@ -388,5 +425,5 @@ def main(argv: list[str] | None = None) -> None:
     cfg = Config.carregar(args.config)
     cmds = {"doctor": cmd_doctor, "instalar": cmd_instalar, "aprender": cmd_aprender, "auto": cmd_auto,
             "ensinar": cmd_ensinar, "perguntar": cmd_perguntar, "chat": cmd_chat, "persona": cmd_persona,
-            "stats": cmd_stats, "servidor": cmd_servidor, "acervo": cmd_acervo, "windows": cmd_windows, "dataset": cmd_dataset, "finetune": cmd_finetune}
+            "stats": cmd_stats, "servidor": cmd_servidor, "acervo": cmd_acervo, "windows": cmd_windows, "remoto": cmd_remoto, "dataset": cmd_dataset, "finetune": cmd_finetune}
     cmds[args.cmd](cfg, args)

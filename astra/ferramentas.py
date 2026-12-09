@@ -301,3 +301,7 @@ def esquemas_ativos(cfg: dict) -> list[dict]:
     permitir_codigo = cfg["ferramentas"].get("permitir_codigo", False)
     return [f.esquema() for f in REGISTRO.values()
             if f.nome not in desligadas and (not f.perigosa or permitir_codigo)]
+
+
+# integrações (lembretes, Obsidian, controle do PC, notícias): registram mais ferramentas ao importar
+from astra import integracoes  # noqa: E402,F401

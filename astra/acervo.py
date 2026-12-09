@@ -82,12 +82,16 @@ class ResultadoSync:
 
 class Acervo:
     def __init__(self, pasta: Path, pasta_indice: Path, embedder: Embedder,
-                 tamanho_trecho: int = 1200, sobreposicao: int = 200, tamanho_max_mb: float = 30):
+                 tamanho_trecho: int = 1200, sobreposicao: int = 200, tamanho_max_mb: float = 30,
+                 colecao: str = "acervo", url_de: Callable[[str], str] | None = None,
+                 extensoes: set[str] | None = None):
+        """`url_de` e `extensoes` permitem usar a mesma classe para outras pastas (ex.: o vault do Obsidian)."""
         pasta.mkdir(parents=True, exist_ok=True)
         self.pasta = pasta.resolve()
-        self.pasta.mkdir(parents=True, exist_ok=True)
         pasta_indice.mkdir(parents=True, exist_ok=True)
-        self.memoria = Memoria(pasta_indice, embedder, tamanho_trecho, sobreposicao, colecao="acervo")
+        self.memoria = Memoria(pasta_indice, embedder, tamanho_trecho, sobreposicao, colecao=colecao)
+        self._url = url_de or (lambda rel: PREFIXO + rel)
+        self.extensoes = extensoes or EXTENSOES
         self.arq_estado = pasta_indice / "estado.json"
         self.tamanho_max = tamanho_max_mb * 1024 * 1024
         self.estado: dict[str, dict] = {}
@@ -104,13 +108,13 @@ class Acervo:
 
     def arquivos(self) -> list[Path]:
         return sorted(p for p in self.pasta.rglob("*")
-                      if p.is_file() and p.suffix.lower() in EXTENSOES
+                      if p.is_file() and p.suffix.lower() in self.extensoes
                       and not any(parte.startswith(".") for parte in p.relative_to(self.pasta).parts))
 
     # ---------- indexação ----------
     def _indexar_arquivo(self, arq: Path) -> int:
         rel = self._relativo(arq)
-        url = PREFIXO + rel
+        url = self._url(rel)
         self.memoria.remover(url)
         texto = normalizar(extrair_texto(arq))
         n = 0
@@ -151,7 +155,7 @@ class Acervo:
             log(f"  + {rel} ({n} trechos)")
         for rel in list(self.estado):
             if rel not in vistos:
-                self.memoria.remover(PREFIXO + rel)
+                self.memoria.remover(self._url(rel))
                 del self.estado[rel]
                 r.removidos += 1
         self._salvar_estado()
@@ -185,8 +189,8 @@ class Acervo:
         destino_dir = self.caminho_seguro(subpasta) if subpasta else self.pasta
         destino_dir.mkdir(parents=True, exist_ok=True)
         nome = nome_seguro(nome)
-        if Path(nome).suffix.lower() not in EXTENSOES:
-            raise ValueError(f"Tipo de arquivo não suportado. Aceitos: {', '.join(sorted(EXTENSOES))}")
+        if Path(nome).suffix.lower() not in self.extensoes:
+            raise ValueError(f"Tipo de arquivo não suportado. Aceitos: {', '.join(sorted(self.extensoes))}")
         if len(conteudo) > self.tamanho_max:
             raise ValueError("Arquivo maior que o limite configurado (acervo.tamanho_max_mb).")
         destino = destino_dir / nome
@@ -204,7 +208,7 @@ class Acervo:
             raise FileNotFoundError(relativo)
         p.unlink()
         rel = self._relativo(p)
-        self.memoria.remover(PREFIXO + rel)
+        self.memoria.remover(self._url(rel))
         self.estado.pop(rel, None)
         self._salvar_estado()
 

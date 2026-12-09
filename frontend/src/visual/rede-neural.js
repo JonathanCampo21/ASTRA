@@ -8,6 +8,7 @@ export function criarRedeNeural(el, opcoes = {}) {
   const ESTADOS = {
     //            giro  sinais/s  cascata  núcleo  respiração
     parada:     { giro: 0.12, sinais: 1.2, cascata: 0.25, nucleo: 0.55, resp: 1.0 },
+    ouvindo:    { giro: 0.16, sinais: 4,   cascata: 0.45, nucleo: 0.90, resp: 3.4 },
     pensando:   { giro: 0.45, sinais: 14,  cascata: 0.65, nucleo: 0.95, resp: 2.6 },
     ferramenta: { giro: 0.30, sinais: 9,   cascata: 0.50, nucleo: 1.00, resp: 2.0, ondas: true },
     falando:    { giro: 0.22, sinais: 5,   cascata: 0.40, nucleo: 0.80, resp: 1.6 },

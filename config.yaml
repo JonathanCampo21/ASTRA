@@ -47,6 +47,16 @@ conversa:
 local:
   cidade: ""                      # ex.: "Curitiba" ou "Campinas, SP". Usada quando você pergunta do clima sem dizer a cidade
 
+# --- Obsidian (opcional) --------------------------------------
+obsidian:
+  vault: ""                       # pasta do seu vault, ex.: "C:/Users/voce/Documents/Obsidian/MeuVault"
+  pasta: "ASTRA"                  # onde ela cria as notas novas
+  nota_diaria: "Diário/{data}.md" # nota de "hoje" ({data} vira 2026-12-09)
+
+# --- Controle do computador (Windows) -------------------------
+pc:
+  controle: true                  # abrir programas e sites, música, volume e bloquear a tela
+
 # --- Ferramentas (o que a ASTRA pode fazer sozinha) -----------
 ferramentas:
   pasta_trabalho: workspace       # única pasta onde ela pode ler/escrever arquivos

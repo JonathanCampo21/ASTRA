@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 from astra import ferramentas
-from astra.config import PADROES
+from astra.config import PADROES, Config
 
 GEO = {"results": [
     {"name": "Campinas", "admin1": "São Paulo", "country": "Brasil", "country_code": "BR", "latitude": -22.9, "longitude": -47.06},
@@ -18,9 +18,7 @@ PREVISAO = {
 
 
 def _ctx(cidade=""):
-    cfg = {k: v for k, v in PADROES.items()}
-    cfg["local"] = {"cidade": cidade}
-    return SimpleNamespace(cfg=cfg)
+    return SimpleNamespace(cfg=Config({"local": {"cidade": cidade}}))  # o Config de verdade, como no app
 
 
 def _simular(monkeypatch):

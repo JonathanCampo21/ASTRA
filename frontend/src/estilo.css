@@ -114,6 +114,7 @@ body[data-estado="pensando"] .anel-2 { animation: girar 6s linear infinite rever
 body[data-estado="ferramenta"] .anel-1 { animation: girar 1.6s linear infinite; opacity: .8; border-width: 2px; }
 body[data-estado="falando"] .orbe-brilho { opacity: .6; animation-duration: 5s; }
 body[data-estado="falando"] .anel-2 { animation: pulsar .9s ease-in-out infinite; }
+body[data-estado="ouvindo"] { --c1: #a8fff1; --c2: #19c3b0; --c3: #0b4a52; }
 body[data-estado="erro"] { --c1: #ffb3b3; --c2: #c0392b; --c3: #3d0b0b; }
 
 .estado-texto { margin: 8px 0 0; font-size: 15px; letter-spacing: .04em; }
@@ -547,3 +548,40 @@ body[data-modo="tv"] .chip { font-size: 15px; }
 .boas-vindas h1 { background: none; color: #fff; }
 .painel { background: #0a0a0c; border-color: rgba(255, 255, 255, .08); }
 dialog { background: #0c0c0f; }
+
+/* ---------- microfone ---------- */
+.microfone {
+  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; margin-right: 6px;
+  color: var(--texto-2); background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1);
+  transition: color .2s, background .2s, box-shadow .2s;
+}
+.microfone svg { width: 20px; height: 20px; stroke-width: 2; }
+.microfone:hover { color: var(--texto); background: rgba(255, 255, 255, .09); }
+.microfone.ativo { color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2)); border-color: transparent; animation: ouvir 1.4s ease-in-out infinite; }
+.entrada.ouvindo { border-color: color-mix(in srgb, var(--c2) 70%, transparent); }
+@keyframes ouvir {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c2) 55%, transparent); }
+  50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--c2) 0%, transparent); }
+}
+
+/* ---------- avisos ---------- */
+.avisos { position: fixed; right: 24px; top: 92px; z-index: 60; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 40px)); pointer-events: none; }
+.aviso {
+  pointer-events: auto; display: flex; align-items: flex-start; gap: 12px; padding: 14px 12px 14px 16px; border-radius: 16px;
+  background: rgba(14, 14, 18, .94); border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(16px);
+  box-shadow: 0 18px 50px -18px rgba(0, 0, 0, .95); animation: aviso-entra .35s cubic-bezier(.2, .9, .3, 1.2);
+}
+.aviso > div { flex: 1; min-width: 0; }
+.aviso strong { font-size: 13px; color: var(--texto-2); }
+.aviso p { margin: 3px 0 0; font-size: 15px; line-height: 1.4; }
+.aviso.lembrete { border-color: color-mix(in srgb, var(--c1) 50%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c2) 30%, transparent), 0 18px 60px -16px var(--c2); }
+.aviso.lembrete strong { color: var(--c1); }
+.aviso.erro { border-color: rgba(255, 120, 120, .4); }
+.aviso button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--texto-2); }
+.aviso button:hover { background: rgba(255, 255, 255, .08); color: var(--texto); }
+.aviso button svg { width: 16px; height: 16px; }
+@keyframes aviso-entra { from { opacity: 0; transform: translateY(-14px) scale(.97); } }
+body[data-modo="tv"] .aviso p { font-size: 24px; }
+body[data-modo="tv"] .avisos { width: 520px; }
+
+.fontes .tipo.obsidian { color: #c4a7ff; border-color: rgba(196, 167, 255, .35); }

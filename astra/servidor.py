@@ -13,6 +13,7 @@ import json
 import queue
 import secrets
 import threading
+from contextlib import asynccontextmanager
 from urllib.parse import unquote
 from pathlib import Path
 from typing import Any
@@ -34,9 +35,13 @@ class Mensagem(BaseModel):
     mensagem: str
 
 
+INTERVALO_LEMBRETES = 5.0  # segundos entre uma conferida e outra
+
+
 def _fonte(t) -> dict:
     do_acervo = t.url.startswith(PREFIXO)
-    return {"titulo": t.titulo, "url": t.url, "acervo": do_acervo,
+    tipo = "acervo" if do_acervo else "obsidian" if t.url.startswith("obsidian://") else "web"
+    return {"titulo": t.titulo, "url": t.url, "acervo": do_acervo, "tipo": tipo,
             "caminho": t.url[len(PREFIXO):] if do_acervo else None,
             "distancia": round(t.distancia, 3)}
 
@@ -90,8 +95,37 @@ class Transmissao:
         return len(self._ouvintes)
 
 
+class NovoLembrete(BaseModel):
+    texto: str
+    quando: str
+
+
+def vigiar_lembretes(astra, transmissao: "Transmissao", parar: threading.Event) -> None:
+    """Na hora de cada lembrete, avisa todos os aparelhos. Sem nenhum aparelho aberto, espera alguém abrir."""
+    while not parar.wait(INTERVALO_LEMBRETES):
+        try:
+            if not transmissao.conectados:
+                continue
+            vencidos = astra.lembretes.vencidos()
+            for item in vencidos:
+                transmissao.publicar({"tipo": "lembrete", "id": item["id"], "texto": item["texto"],
+                                      "quando": item["quando"]})
+            if vencidos:
+                astra.lembretes.marcar_avisado([i["id"] for i in vencidos])
+        except Exception as e:  # um erro aqui não pode derrubar o servidor
+            astra.log(f"[yellow]lembretes: {e}[/yellow]")
+
+
 def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
-    app = FastAPI(title="ASTRA", version=__version__, docs_url=None, redoc_url=None)
+    parar_lembretes = threading.Event()
+
+    @asynccontextmanager
+    async def ciclo(_app):
+        threading.Thread(target=vigiar_lembretes, args=(astra, transmissao, parar_lembretes), daemon=True).start()
+        yield
+        parar_lembretes.set()
+
+    app = FastAPI(title="ASTRA", version=__version__, docs_url=None, redoc_url=None, lifespan=ciclo)
     senha = str(astra.cfg["servidor"].get("senha") or "")
     trava_conversa = threading.Lock()
     estado_sync: dict[str, Any] = {"rodando": False, "ultimo": None}
@@ -169,6 +203,26 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
         resposta.update({"url": url.split("#")[0], "url_tv": url_tv, "qr": qr_svg(url),
                          "senha_no_qr": bool(senha and do_pc)})
         return resposta
+
+    # ---------------- lembretes ----------------
+    @app.get("/api/lembretes")
+    def lembretes():
+        return astra.lembretes.pendentes()
+
+    @app.post("/api/lembretes")
+    def criar_lembrete(novo: NovoLembrete):
+        from astra.lembretes import interpretar_quando
+        try:
+            quando = interpretar_quando(novo.quando)
+        except ValueError as e:
+            raise HTTPException(400, f"Não entendi o horário: {e}")
+        return astra.lembretes.criar(novo.texto, quando)
+
+    @app.delete("/api/lembretes/{ident}")
+    def cancelar_lembrete(ident: str):
+        if not astra.lembretes.cancelar(ident):
+            raise HTTPException(404, "Lembrete não encontrado.")
+        return {"ok": True}
 
     @app.get("/api/historico")
     def historico():

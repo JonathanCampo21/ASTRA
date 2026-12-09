@@ -2,7 +2,7 @@
 // As conversas e o acervo (/api) sempre vão direto ao servidor, nunca ficam guardados.
 // Os arquivos do React (/web/assets/...) têm um código no nome que muda a cada versão:
 // eles entram no cache na primeira vez que a página os pede.
-const CACHE = "astra-v0.4.0";
+const CACHE = "astra-v0.5.0";
 const CASCA = ["/", "/tv", "/manifest.webmanifest", "/web/icones/icone-192.png", "/web/icones/icone-512.png"];
 
 self.addEventListener("install", (e) => {
