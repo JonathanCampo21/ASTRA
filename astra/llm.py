@@ -42,8 +42,10 @@ class LLM:
         ultimo = ""
         for p in self.cliente.pull(nome, stream=True):
             status = p.status or ""
+            if status.startswith("pulling ") and p.total:
+                status = "baixando"  # o nome técnico do pedaço ("pulling 3e4cb...") não ajuda ninguém
             if p.total and p.completed:
-                status += f" {p.completed * 100 // p.total}%"
+                status += f" {p.completed / 1e9:.2f} de {p.total / 1e9:.2f} GB ({p.completed * 100 // p.total}%)"
             if status != ultimo:
                 progresso(status)
                 ultimo = status

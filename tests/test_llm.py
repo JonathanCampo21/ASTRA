@@ -64,3 +64,47 @@ def test_nao_duplica_fatos(tmp_path):
     p.lembrar("Gosta de astronomia")
     p.lembrar("gosta de astronomia ")
     assert len(p.dados["usuario"]["fatos"]) == 1
+
+
+def test_instalar_continua_quando_a_internet_cai(monkeypatch):
+    from astra import cli
+
+    class Falso:
+        tentativas = 0
+
+        def baixar_modelo(self, nome, progresso=print):
+            Falso.tentativas += 1
+            if Falso.tentativas < 3:
+                raise Exception("max retries exceeded: An existing connection was forcibly closed (status code: -1)")
+            progresso("baixando 2.50 de 2.50 GB (100%)")
+
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    assert cli._baixar_com_paciencia(Falso(), "qwen3:4b") is True
+    assert Falso.tentativas == 3
+
+
+def test_instalar_desiste_depois_de_muitas_falhas(monkeypatch):
+    from astra import cli
+
+    class SemInternet:
+        def baixar_modelo(self, nome, progresso=print):
+            raise Exception("sem rede")
+
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    assert cli._baixar_com_paciencia(SemInternet(), "qwen3:4b", tentativas=3) is False
+
+
+def test_progresso_legivel():
+    class Parte:
+        def __init__(self, status, total=None, completed=None):
+            self.status, self.total, self.completed = status, total, completed
+
+    class Cliente:
+        def pull(self, nome, stream=True):
+            return [Parte("pulling manifest"), Parte("pulling 3e4cb1417446", 2_500_000_000, 1_250_000_000), Parte("success")]
+
+    llm = LLM.__new__(LLM)
+    llm.cliente = Cliente()
+    vistos = []
+    llm.baixar_modelo("qwen3:4b", progresso=vistos.append)
+    assert vistos == ["pulling manifest", "baixando 1.25 de 2.50 GB (50%)", "success"]

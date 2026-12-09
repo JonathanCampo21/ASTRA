@@ -64,12 +64,41 @@ def cmd_doctor(cfg: Config, args) -> None:
 
 
 def cmd_instalar(cfg: Config, args) -> None:
-    from astra.llm import LLM
+    from astra.llm import LLM, OllamaIndisponivel
     llm = LLM(cfg["ollama_host"], cfg.modelo_chat, cfg["modelo_embeddings"])
+    try:
+        instalados = llm.modelos_instalados()
+    except OllamaIndisponivel as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
     for m in (cfg.modelo_chat, cfg["modelo_embeddings"]):
-        console.print(f"[cyan]Baixando {m}...[/cyan] (pode demorar na primeira vez)")
-        llm.baixar_modelo(m, progresso=lambda s: console.print(f"  {s}", end="\r"))
-        console.print(f"\n[green]✓ {m}[/green]")
+        if any(i == m or i == f"{m}:latest" for i in instalados):
+            console.print(f"[green]✓ {m}[/green] já está instalado")
+            continue
+        if not _baixar_com_paciencia(llm, m):
+            sys.exit(1)
+
+
+def _baixar_com_paciencia(llm, modelo: str, tentativas: int = 30) -> bool:
+    """Baixa um modelo; se a internet cair, espera e continua de onde parou (o Ollama guarda o que já veio)."""
+    console.print(f"[cyan]Baixando {modelo}...[/cyan] (pode demorar na primeira vez)")
+    for n in range(1, tentativas + 1):
+        try:
+            llm.baixar_modelo(modelo, progresso=lambda s: console.print(f"  {s:<60}", end="\r"))
+            console.print(f"\n[green]✓ {modelo}[/green]")
+            return True
+        except KeyboardInterrupt:
+            console.print(f"\n[yellow]Download pausado.[/yellow] O que já baixou fica guardado: rode "
+                          "[bold]astra instalar[/bold] de novo para continuar.")
+            sys.exit(130)
+        except Exception as e:
+            espera = min(10 * n, 60)
+            motivo = str(e).split("(status code")[0].strip()[-160:]
+            console.print(f"\n[yellow]A conexão falhou (tentativa {n} de {tentativas}). "
+                          f"Continuo de onde parou em {espera}s...[/yellow]\n[dim]{motivo}[/dim]")
+            time.sleep(espera)
+    console.print(f"[red]Não consegui baixar {modelo}. Verifique a internet e rode 'astra instalar' de novo.[/red]")
+    return False
 
 
 # ------------------------------------------------------------ aprender
