@@ -16,7 +16,7 @@ export function criarHolograma(el, opcoes = {}) {
   };
   // camadas: raio, sentido/velocidade do giro e quanto de cada peça
   const CAMADAS = [
-    { r: 1.00, giro: 1.0, arcos: 80, longs: 34, paineis: 34, textos: 40, frag: 240, pontos: 260, espinhos: 110, escadas: 8, aneis: 2, glifos: 26 },
+    { r: 1.00, giro: 1.0, arcos: 80, longs: 34, paineis: 34, textos: 40, frag: 240, pontos: 260, espinhos: 110, escadas: 8, aneis: 5, glifos: 26 },
     { r: 0.86, giro: -0.7, arcos: 46, longs: 18, paineis: 20, textos: 26, frag: 140, pontos: 140, espinhos: 0, escadas: 6, aneis: 1, glifos: 14 },
     { r: 0.68, giro: 1.3, arcos: 30, longs: 12, paineis: 14, textos: 18, frag: 90, pontos: 90, espinhos: 0, escadas: 5, aneis: 1, glifos: 8 },
     { r: 0.48, giro: -1.6, arcos: 16, longs: 6, paineis: 6, textos: 8, frag: 40, pontos: 40, espinhos: 0, escadas: 0 },
@@ -103,13 +103,13 @@ export function criarHolograma(el, opcoes = {}) {
     return lista;
   }
   function anelGraduado(r, c) { // anel de latitude inteiro com marcações, como um instrumento
-    const fi = aleatorio(-0.7, 0.7), lista = [], n = 72, passo = (Math.PI * 2) / n;
+    const fi = aleatorio(-0.7, 0.7), lista = [], n = Math.round(aleatorio(14, 40)), passo = (Math.PI * 2) / 72, ini = aleatorio(0, 6.28);
     const pts = [];
-    for (let i = 0; i <= n; i++) pts.push(naEsfera(i * passo, fi, r));
+    for (let i = 0; i <= n; i++) pts.push(naEsfera(ini + i * passo, fi, r));
     lista.push({ pts, largura: 0.6, alfa: 0.35, traco: [1, 3], c });
     for (let i = 0; i < n; i++) {
       const longa = i % 6 === 0, d = longa ? 0.05 : 0.022;
-      lista.push({ pts: [naEsfera(i * passo, fi, r), naEsfera(i * passo, fi + d, r)], largura: longa ? 0.9 : 0.5, alfa: longa ? 0.7 : 0.4, c });
+      lista.push({ pts: [naEsfera(ini + i * passo, fi, r), naEsfera(ini + i * passo, fi + d, r)], largura: longa ? 0.9 : 0.5, alfa: longa ? 0.7 : 0.4, c });
     }
     return lista;
   }
@@ -134,20 +134,74 @@ export function criarHolograma(el, opcoes = {}) {
     return lista;
   }
 
+  // a casca não é fechada: tem rasgos (buracos), regiões densas e vazias e borda irregular
+  function criarForma() {
+    const dir = () => { const th = aleatorio(0, Math.PI * 2), fi = Math.asin(aleatorio(-1, 1)); return naEsfera(th, fi, 1); };
+    const ondasF = [];
+    for (let i = 0; i < 5; i++) ondasF.push({ d: dir(), f: aleatorio(1.5, 4), fase: aleatorio(0, 6.28), a: aleatorio(0.5, 1) });
+    const buracos = [];
+    for (let i = 0; i < 4; i++) buracos.push({ d: dir(), cos: Math.cos(aleatorio(0.3, 0.55)) });
+    const ruido = (v) => { // -1..1, suave sobre a esfera
+      let t = 0, soma = 0;
+      for (const o of ondasF) { t += o.a * Math.cos((v[0] * o.d[0] + v[1] * o.d[1] + v[2] * o.d[2]) * o.f + o.fase); soma += o.a; }
+      return t / soma;
+    };
+    return { ruido, buracos };
+  }
+  function manter(forma, v, c) {
+    const n = Math.hypot(v[0], v[1], v[2]) || 1, u = [v[0] / n, v[1] / n, v[2] / n];
+    if (c <= 1) {
+      for (const b of forma.buracos) {
+        const d = u[0] * b.d[0] + u[1] * b.d[1] + u[2] * b.d[2];
+        if (d > b.cos) return Math.random() < 0.04; // quase vazio dentro do rasgo
+        if (d > b.cos - 0.08) return Math.random() < 0.35; // borda do rasgo: esfarrapada
+      }
+    }
+    const dens = 0.7 + 0.6 * forma.ruido(u);
+    return Math.random() < Math.max(0.12, Math.min(1, dens));
+  }
+  function deformar(forma, lista, c) { // empurra o grupo para fora ou para dentro: a borda fica irregular
+    const v = lista[0].pts[0], n = Math.hypot(v[0], v[1], v[2]) || 1;
+    const k = 1 + forma.ruido([v[0] / n, v[1] / n, v[2] / n]) * (c === 0 ? 0.07 : 0.04) + aleatorio(-0.015, 0.015);
+    for (const p of lista) p.pts = p.pts.map((q) => [q[0] * k, q[1] * k, q[2] * k]);
+    return lista;
+  }
+  function riscos(forma, c) { // feixes de riscos saindo da casca, como nos fragmentos da referência
+    const lista = [];
+    const th = aleatorio(0, Math.PI * 2), fi = latitude();
+    const base = naEsfera(th, fi, 1);
+    if (!manter(forma, base, 2)) return lista;
+    for (let i = 0, q = Math.round(aleatorio(2, 7)); i < q; i++) {
+      const t2 = th + aleatorio(-0.06, 0.06), f2 = fi + aleatorio(-0.06, 0.06);
+      const ini = aleatorio(0.9, 1.0), fim = ini + aleatorio(0.05, 0.28);
+      lista.push({ pts: [naEsfera(t2, f2, ini), naEsfera(t2, f2, fim)], largura: aleatorio(0.5, 1.6), alfa: aleatorio(0.3, 0.9),
+        traco: Math.random() < 0.5 ? [aleatorio(3, 10), aleatorio(2, 5)] : null, c });
+    }
+    return lista;
+  }
+
   function montar(escala) {
     pecas = [];
     const q = (n) => Math.round(n * escala);
+    const forma = criarForma();
+    const por = (c, gerar) => { // gera um grupo, decide se fica (rasgos/densidade) e deforma
+      const g = gerar(); const lista = Array.isArray(g) ? g : [g];
+      if (!lista.length || !manter(forma, lista[0].pts[0], c)) return;
+      pecas.push(...deformar(forma, lista, c));
+    };
     CAMADAS.forEach((cam, c) => {
-      for (let i = 0; i < q(cam.arcos); i++) pecas.push(arcoLatitude(cam.r, c));
-      for (let i = 0; i < q(cam.longs); i++) pecas.push(arcoLongitude(cam.r, c));
-      for (let i = 0; i < q(cam.paineis); i++) pecas.push(...painel(cam.r, c));
-      for (let i = 0; i < q(cam.textos); i++) pecas.push(texto(cam.r, c));
-      for (let i = 0; i < q(cam.frag); i++) pecas.push(fragmento(cam.r * aleatorio(0.98, 1.01), c));
-      for (let i = 0; i < q(cam.espinhos); i++) pecas.push(espinho(c));
-      for (let i = 0; i < q(cam.escadas); i++) pecas.push(...escada(cam.r, c));
-      for (let i = 0; i < q(cam.aneis || 0); i++) pecas.push(...anelGraduado(cam.r * 1.005, c));
-      for (let i = 0; i < q(cam.glifos || 0); i++) pecas.push(...glifo(cam.r, c));
-      pecas.push(...pontos(cam.r, q(cam.pontos), c));
+      const mais = c <= 1 ? 1.6 : 1.2; // compensa o que os rasgos tiram
+      for (let i = 0; i < q(cam.arcos * mais); i++) por(c, () => arcoLatitude(cam.r, c));
+      for (let i = 0; i < q(cam.longs * mais); i++) por(c, () => arcoLongitude(cam.r, c));
+      for (let i = 0; i < q(cam.paineis * mais); i++) por(c, () => painel(cam.r, c));
+      for (let i = 0; i < q(cam.textos * mais); i++) por(c, () => texto(cam.r, c));
+      for (let i = 0; i < q(cam.frag * mais); i++) por(c, () => fragmento(cam.r * aleatorio(0.98, 1.01), c));
+      for (let i = 0; i < q(cam.espinhos); i++) por(c, () => espinho(c));
+      for (let i = 0; i < q(cam.escadas); i++) por(c, () => escada(cam.r, c));
+      for (let i = 0; i < q(cam.aneis || 0); i++) por(c, () => anelGraduado(cam.r * 1.005, c));
+      for (let i = 0; i < q(cam.glifos || 0); i++) por(c, () => glifo(cam.r, c));
+      for (const pt of pontos(cam.r, q(cam.pontos * mais), c)) por(c, () => pt);
+      if (c === 0) for (let i = 0; i < q(70); i++) pecas.push(...riscos(forma, c));
     });
     // poeira de luz no volume: dá profundidade entre as camadas
     for (let i = 0; i < q(320); i++) {
@@ -165,8 +219,8 @@ export function criarHolograma(el, opcoes = {}) {
         largura: aleatorio(1.5, 4) });
     }
     aneisExternos = [
-      { r: 1.16, incl: 1.18, inclZ: 0.32, giro: 0.5, marcas: 96, alfa: 0.4 },
-      { r: 1.22, incl: -0.42, inclZ: -0.9, giro: -0.32, marcas: 0, alfa: 0.22 },
+      { r: 1.16, incl: 1.18, inclZ: 0.32, giro: 0.5, marcas: 96, alfa: 0.4, comp: 0.55 },
+      { r: 1.24, incl: -0.42, inclZ: -0.9, giro: -0.32, marcas: 0, alfa: 0.22, comp: 0.35 },
     ];
     nucleoArcos = [];
     for (let i = 0; i < 5; i++) {
@@ -238,26 +292,19 @@ export function criarHolograma(el, opcoes = {}) {
     }
     x.setLineDash([]);
 
-    // borda da esfera: um aro suave como luz batendo de lado
-    g = x.createRadialGradient(cx, cy, raio * 0.9 * escala, cx, cy, raio * 1.06 * escala);
-    g.addColorStop(0, rgba(cor2, 0));
-    g.addColorStop(0.75, rgba(cor1, 0.1 * est.brilho));
-    g.addColorStop(1, rgba(cor2, 0));
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, raio * 1.06 * escala, 0, Math.PI * 2); x.fill();
-
     // órbitas inclinadas por fora, com marcações
     for (const an of aneisExternos) {
       const giro = tempo * an.giro * 0.2;
       x.beginPath();
       for (let i = 0; i <= 120; i++) {
-        const t = (i / 120) * Math.PI * 2;
+        const t = (i / 120) * Math.PI * 2 * an.comp;
         const v = projetar(girar([Math.cos(t) * an.r, 0, Math.sin(t) * an.r], angY * 0.15 + giro, an.incl, an.inclZ), escala);
         if (i === 0) x.moveTo(v[0], v[1]); else x.lineTo(v[0], v[1]);
       }
       x.setLineDash([2 * fina, 5 * fina]);
       x.strokeStyle = rgba(cor1, an.alfa * est.brilho); x.lineWidth = 0.7 * fina; x.stroke();
       x.setLineDash([]);
-      for (let i = 0; i < an.marcas; i++) {
+      for (let i = 0; i < an.marcas * an.comp; i++) {
         const t = (i / an.marcas) * Math.PI * 2, d = i % 8 === 0 ? 0.06 : 0.025;
         const a1 = girar([Math.cos(t) * an.r, 0, Math.sin(t) * an.r], angY * 0.15 + giro, an.incl, an.inclZ);
         const a2 = girar([Math.cos(t) * (an.r + d), 0, Math.sin(t) * (an.r + d)], angY * 0.15 + giro, an.incl, an.inclZ);
