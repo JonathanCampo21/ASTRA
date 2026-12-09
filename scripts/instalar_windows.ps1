@@ -30,13 +30,21 @@ if ($py.Name -eq "py.exe") {
 Write-Host ("Usando: " + (& $pyexe @pyver --version))
 
 Write-Host "==> Verificando Ollama" -ForegroundColor Cyan
-if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
+# O Ollama pode já estar instalado e rodando mesmo sem aparecer no PATH deste PowerShell
+# (ex.: janela aberta antes da instalação). Por isso olha também a pasta padrão e a API.
+$ollamaOk = [bool](Get-Command ollama -ErrorAction SilentlyContinue)
+if (-not $ollamaOk) { $ollamaOk = Test-Path (Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe") }
+if (-not $ollamaOk) {
+    try { Invoke-RestMethod "http://localhost:11434/api/version" -TimeoutSec 3 | Out-Null; $ollamaOk = $true } catch {}
+}
+if (-not $ollamaOk) {
     Write-Host "Instalando Ollama via winget..." -ForegroundColor Yellow
     winget install -e --id Ollama.Ollama --accept-source-agreements --accept-package-agreements
-    Write-Host "Ollama instalado. Abra o app Ollama (menu Iniciar) e rode este script de novo." -ForegroundColor Yellow
+    Write-Host "Ollama instalado. Abra o app Ollama (menu Iniciar), feche este PowerShell, abra outro e rode este script de novo." -ForegroundColor Yellow
     exit 1
 }
 
+Write-Host "Ollama OK"
 Write-Host "==> Criando ambiente virtual .venv" -ForegroundColor Cyan
 & $pyexe @pyver -m venv .venv
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
