@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Estado } from "../tipos";
 import { IconeAparelhos, IconeConversas, IconeMais, IconePasta, IconeTelaCheia, IconeVoz } from "../icones";
 
@@ -10,6 +11,8 @@ interface Props {
   conversasAberto: boolean;
   aoConversas: () => void;
   aoVoz: () => void;
+  menuVoz?: ReactNode;
+  menuVozAberto?: boolean;
   aoNova: () => void;
   aoAcervo: () => void;
   aoAparelhos: () => void;
@@ -49,9 +52,13 @@ export function Topo(p: Props) {
       </div>
       <div className="status"><Chips status={p.status} semConexao={p.semConexao} /></div>
       <nav className="acoes">
-        <button id="btn-voz" className="botao" aria-pressed={p.voz} title="Ler as respostas em voz alta" onClick={p.aoVoz}>
-          <IconeVoz /><span className="rotulo">{p.voz ? "Voz ligada" : "Voz"}</span>
-        </button>
+        <span className="ancora-voz">
+          <button id="btn-voz" className={`botao${p.voz ? " ligado" : ""}`} aria-expanded={!!p.menuVozAberto} aria-haspopup="dialog"
+            title="Voz: ligar a leitura e escolher a voz" onClick={p.aoVoz}>
+            <IconeVoz /><span className="rotulo">{p.voz ? "Voz ligada" : "Voz"}</span>
+          </button>
+          {p.menuVoz}
+        </span>
         {p.tv ? (
           <button id="btn-tela-cheia" className="botao" onClick={telaCheia}><IconeTelaCheia /><span className="rotulo">Tela cheia</span></button>
         ) : (

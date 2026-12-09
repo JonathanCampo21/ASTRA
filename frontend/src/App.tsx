@@ -14,6 +14,7 @@ import { PainelAcervo } from "./componentes/PainelAcervo";
 import { PainelConversas } from "./componentes/PainelConversas";
 import { DialogoAparelhos, DialogoSenha } from "./componentes/Dialogos";
 import { Avisos } from "./componentes/Avisos";
+import { MenuVoz } from "./componentes/MenuVoz";
 
 type Fim = { fim: true; texto?: string; erro?: boolean } | null;
 
@@ -44,6 +45,7 @@ export function App({ modo }: { modo: Modo }) {
   const [aparelhosAberto, setAparelhosAberto] = useState(false);
   const [senhaAberta, setSenhaAberta] = useState(false);
   const [versaoSenha, setVersaoSenha] = useState(0);
+  const [menuVoz, setMenuVoz] = useState(false);
   const [ouvindo, setOuvindo] = useState(false);
   const [ditado, setDitado] = useState("");
   const [avisos, setAvisos] = useState<Aviso[]>([]);
@@ -106,8 +108,7 @@ export function App({ modo }: { modo: Modo }) {
       fim: () => { pronta(); if (conversaPorVoz.current) setTimeout(() => comecarAOuvirRef.current(), 250); },
     });
   }, [definirEstado, pronta]);
-  function alternarVoz() {
-    const nova = !voz;
+  function alternarVoz(nova = !voz) {
     setVoz(nova);
     localStorage.setItem(tv ? "astra-voz-tv" : "astra-voz", nova ? "1" : "0");
     if (nova) liberarAudio(); else calar();
@@ -315,6 +316,7 @@ export function App({ modo }: { modo: Modo }) {
     return () => fonte.close();
   }, [versaoSenha, atualizarStatus, criarTratador]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const fecharMenuVoz = useCallback(() => setMenuVoz(false), []);
   const pararMicrofoneRef = useRef(pararMicrofone);
   pararMicrofoneRef.current = pararMicrofone;
 
@@ -323,6 +325,7 @@ export function App({ modo }: { modo: Modo }) {
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setPainel("");
+      setMenuVoz(false);
       if (pararDeOuvir.current || conversaPorVoz.current) pararMicrofoneRef.current();
     };
     addEventListener("keydown", tecla);
@@ -334,7 +337,9 @@ export function App({ modo }: { modo: Modo }) {
       <Estrelas leve={tv} />
       <Topo tv={tv} status={status} semConexao={semConexao} voz={voz} acervoAberto={acervoAberto}
         conversasAberto={painel === "conversas"} aoConversas={() => setPainel((p) => (p === "conversas" ? "" : "conversas"))}
-        aoVoz={alternarVoz} aoNova={novaConversa} aoAcervo={() => setAcervoAberto((a) => !a)} aoAparelhos={() => setAparelhosAberto(true)} />
+        aoVoz={() => { liberarAudio(); setMenuVoz((m) => !m); }} menuVozAberto={menuVoz}
+        menuVoz={menuVoz && <MenuVoz ligada={voz} aoLigar={alternarVoz} aoFechar={fecharMenuVoz} />}
+        aoNova={novaConversa} aoAcervo={() => setAcervoAberto((a) => !a)} aoAparelhos={() => setAparelhosAberto(true)} />
       <main className="palco">
         <Presenca rede={rede} leve={tv} texto={visual.texto} />
         <Conversa tv={tv} nome={status?.nome || "ASTRA"} mensagens={mensagens} ocupada={ocupada}

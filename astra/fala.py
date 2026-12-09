@@ -4,20 +4,24 @@ Soa como uma pessoa de verdade, bem diferente da voz do Windows/navegador. Preci
 o texto da resposta vai para o serviço de voz da Microsoft e volta como áudio MP3. Sem internet
 (ou com voz.motor: navegador no config.yaml), a interface usa a voz do próprio aparelho.
 
-Vozes em português do Brasil: pt-BR-FranciscaNeural (padrão, calorosa), pt-BR-ThalitaMultilingualNeural
-(mais jovem e expressiva) e pt-BR-AntonioNeural (masculina).
+Vozes em português do Brasil: pt-BR-ThalitaMultilingualNeural (padrão, jovem e expressiva),
+pt-BR-FranciscaNeural (calorosa) e pt-BR-AntonioNeural (masculina). Dá para trocar pela interface (botão Voz).
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
 VOZES = {
-    "pt-BR-FranciscaNeural": "Francisca (feminina, calorosa)",
-    "pt-BR-ThalitaMultilingualNeural": "Thalita (feminina, jovem e expressiva)",
-    "pt-BR-AntonioNeural": "Antonio (masculina)",
+    "pt-BR-ThalitaMultilingualNeural": "Thalita · jovem e expressiva",
+    "pt-BR-FranciscaNeural": "Francisca · calorosa e clara",
+    "pt-BR-AntonioNeural": "Antonio · masculina",
 }
+PADRAO = "pt-BR-ThalitaMultilingualNeural"
+RITMOS = {"calmo": "-8%", "normal": "+0%", "rapido": "+10%"}
+AMOSTRA = "Oi, eu sou a ASTRA. É assim que eu falo com você. Se preferir, é só escolher outra voz."
 MAX_CARACTERES = 1500       # cada pedido fala um trecho; a interface manda a resposta em partes
 MAX_CACHE = 300             # áudios guardados (frases repetidas saem na hora)
 
@@ -49,12 +53,43 @@ def _velocidade(v) -> str:
 
 
 class Fala:
-    def __init__(self, cfg: dict, pasta_cache: Path):
+    def __init__(self, cfg: dict, pasta_cache: Path, preferencias: Path | None = None):
         self.motor = str(cfg.get("motor", "natural"))
-        self.voz = str(cfg.get("nome") or "pt-BR-FranciscaNeural")
-        self.velocidade = _velocidade(cfg.get("velocidade", "+5%"))
+        self.voz = str(cfg.get("nome") or PADRAO)
+        self.velocidade = _velocidade(cfg.get("velocidade", "+0%"))
         self.tom = str(cfg.get("tom") or "+0Hz")
         self.cache = Path(pasta_cache)
+        self.preferencias = Path(preferencias) if preferencias else None
+        if self.preferencias and self.preferencias.is_file():  # escolhida na interface: vale mais que o config
+            try:
+                p = json.loads(self.preferencias.read_text(encoding="utf-8"))
+                self.voz = p.get("nome") or self.voz
+                self.velocidade = _velocidade(p.get("velocidade", self.velocidade))
+            except (OSError, ValueError):
+                pass
+
+    @property
+    def ritmo(self) -> str:
+        return next((k for k, v in RITMOS.items() if v == self.velocidade), "")
+
+    def escolher(self, nome: str | None = None, ritmo: str | None = None) -> None:
+        """Troca a voz e/ou o ritmo e guarda a escolha (vale para todos os aparelhos)."""
+        if nome:
+            if nome not in VOZES:
+                raise ValueError(f"Voz desconhecida: {nome}")
+            self.voz = nome
+        if ritmo:
+            if ritmo not in RITMOS:
+                raise ValueError(f"Ritmo desconhecido: {ritmo}")
+            self.velocidade = RITMOS[ritmo]
+        if self.preferencias:
+            self.preferencias.parent.mkdir(parents=True, exist_ok=True)
+            self.preferencias.write_text(json.dumps({"nome": self.voz, "velocidade": self.velocidade}), encoding="utf-8")
+
+    def estado(self) -> dict:
+        return {"motor": self.motor, "atual": self.voz, "ritmo": self.ritmo, "amostra": AMOSTRA,
+                "vozes": [{"id": k, "nome": v} for k, v in VOZES.items()],
+                "ritmos": [{"id": "calmo", "nome": "Calmo"}, {"id": "normal", "nome": "Normal"}, {"id": "rapido", "nome": "Rápido"}]}
 
     @property
     def ativa(self) -> bool:

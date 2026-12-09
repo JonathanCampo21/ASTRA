@@ -45,6 +45,11 @@ class TextoFalado(BaseModel):
     texto: str
 
 
+class EscolhaVoz(BaseModel):
+    nome: str | None = None
+    ritmo: str | None = None
+
+
 INTERVALO_LEMBRETES = 5.0  # segundos entre uma conferida e outra
 
 
@@ -247,7 +252,19 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
 
     # ---------------- voz natural ----------------
     from astra.fala import Fala
-    fala = Fala(astra.cfg.get("voz") or {}, astra.cfg.pasta_dados / "voz_cache")
+    fala = Fala(astra.cfg.get("voz") or {}, astra.cfg.pasta_dados / "voz_cache", astra.cfg.pasta_dados / "voz.json")
+
+    @app.get("/api/voz")
+    def voz_estado():
+        return fala.estado()
+
+    @app.put("/api/voz")
+    def voz_escolher(e: EscolhaVoz):
+        try:
+            fala.escolher(e.nome, e.ritmo)
+        except ValueError as erro:
+            raise HTTPException(400, str(erro))
+        return fala.estado()
 
     @app.post("/api/falar")
     async def falar(t: TextoFalado):

@@ -131,8 +131,8 @@ finetune:
 # --- Voz -------------------------------------------------------
 # natural   -> voz neural, soa como uma pessoa (precisa de internet; o texto passa pelo serviço de voz da Microsoft)
 # navegador -> voz do próprio aparelho (100% local, mas mais robótica)
-# Vozes: pt-BR-FranciscaNeural (calorosa) | pt-BR-ThalitaMultilingualNeural (jovem, expressiva) | pt-BR-AntonioNeural (masculina)
+# Vozes: pt-BR-ThalitaMultilingualNeural (jovem, expressiva) | pt-BR-FranciscaNeural (calorosa) | pt-BR-AntonioNeural (masculina)
 voz:
   motor: natural
-  nome: pt-BR-FranciscaNeural
-  velocidade: "+5%"      # ex.: "-10%" mais devagar, "+15%" mais rápido
+  nome: pt-BR-ThalitaMultilingualNeural   # também dá para trocar pela interface (botão Voz)
+  velocidade: "+0%"      # ex.: "-10%" mais devagar, "+15%" mais rápido

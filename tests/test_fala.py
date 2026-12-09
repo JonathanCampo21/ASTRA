@@ -50,3 +50,22 @@ def test_rota_falar(tmp_path, monkeypatch):
 def test_voz_do_navegador(tmp_path):
     a, c = montar(tmp_path, "voz:\n  motor: navegador\n")
     assert c.post("/api/falar", json={"texto": "oi"}).status_code == 503
+
+
+def test_escolher_voz_pela_interface(tmp_path, monkeypatch):
+    usadas = []
+
+    async def sintetizar(self, texto):
+        usadas.append((self.voz, self.velocidade))
+        return b"mp3"
+    monkeypatch.setattr(F.Fala, "_sintetizar", sintetizar)
+    a, c = montar(tmp_path)
+    e = c.get("/api/voz").json()
+    assert e["atual"] == "pt-BR-ThalitaMultilingualNeural" and len(e["vozes"]) == 3 and e["ritmo"] == "normal"
+    assert c.put("/api/voz", json={"nome": "pt-BR-AntonioNeural", "ritmo": "calmo"}).json()["atual"] == "pt-BR-AntonioNeural"
+    c.post("/api/falar", json={"texto": "Teste"})
+    assert usadas[-1] == ("pt-BR-AntonioNeural", "-8%")
+    assert c.put("/api/voz", json={"nome": "voz-inventada"}).status_code == 400
+    # a escolha fica guardada mesmo depois de reiniciar
+    f = F.Fala({}, tmp_path / "cache", a.cfg.pasta_dados / "voz.json")
+    assert f.voz == "pt-BR-AntonioNeural" and f.ritmo == "calmo"
