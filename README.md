@@ -25,7 +25,7 @@ Nada sai do seu PC, exceto as buscas na web.
 |---|---|
 | **Interface visual** | `servidor` abre a ASTRA no navegador: um orbe animado que muda de cor com o seu humor e reage quando ela pensa, usa ferramentas e fala. Mostra fontes, raciocínio e pode ler as respostas em voz alta. |
 | **Computador, celular e TV** | A ASTRA roda no PC e abre em qualquer aparelho da casa pelo navegador: QR code para o celular, **modo TV** com letras grandes e a mesma conversa ao vivo em todos. No PC ela vira app com ícone próprio e pode iniciar junto com o Windows. |
-| **Acervo (seus documentos)** | Uma pasta (no PC, em outro disco ou na rede) com PDFs, Word, planilhas, textos... Ela lê tudo, busca ali sempre que a pergunta tem a ver e cita o arquivo. Dá para enviar arquivos pela interface e pedir para ela anotar coisas. |
+| **Acervo (seus documentos)** | Uma pasta (no PC, em outro disco ou na rede) com PDF, Word (.docx e .doc), Excel (.xlsx e .xls), PowerPoint, LibreOffice (.odt/.ods/.odp), RTF, e-books (.epub), e-mails (.eml e .msg), CSV, textos, código e qualquer outro arquivo de texto... Ela lê tudo, busca ali sempre que a pergunta tem a ver e cita o arquivo. Dá para enviar arquivos pela interface e pedir para ela anotar coisas. |
 | **Aprende com a internet** | `aprender` pesquisa cada tema do `config.yaml`, baixa as páginas, extrai só o texto útil e guarda na memória. `auto` repete isso de tempos em tempos. |
 | **Memória de longo prazo (RAG)** | Cada resposta consulta a memória e cita as fontes como [1], [2]. |
 | **Personalidade** | Definida no `config.yaml`. Ela também pode **absorver** uma personalidade de um texto (`persona --absorver arquivo.txt`). |

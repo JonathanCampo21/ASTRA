@@ -82,7 +82,7 @@ export function PainelAcervo({ status, aoFechar, atualizarStatus }: Props) {
         onDrop={(e) => { soltar(e, false); enviar([...e.dataTransfer.files]); }}>
         <input ref={seletor} type="file" multiple hidden onChange={(e) => { enviar([...(e.target.files || [])]); e.target.value = ""; }} />
         <strong>Arraste arquivos aqui</strong> ou clique para escolher
-        <small>PDF, Word (.docx), CSV, TXT, Markdown, HTML, JSON, código</small>
+        <small>PDF, Word, Excel, PowerPoint, LibreOffice, RTF, e-books, e-mails, CSV, TXT, HTML, JSON, código e qualquer arquivo de texto</small>
       </label>
 
       <div className="acervo-barra">

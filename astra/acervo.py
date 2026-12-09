@@ -1,7 +1,7 @@
 """Acervo: a pasta de documentos da ASTRA (o seu "servidor local de informações").
 
-Tudo o que você colocar na pasta do acervo (PDF, Word, planilhas CSV, textos, Markdown,
-HTML, JSON, código...) é lido, dividido em trechos e indexado numa memória vetorial
+Tudo o que você colocar na pasta do acervo (PDF, Word, Excel, PowerPoint, LibreOffice, RTF,
+e-books, e-mails, CSV, textos, Markdown, HTML, JSON, código...) é lido, dividido em trechos e indexado numa memória vetorial
 separada. A ASTRA consulta o acervo sozinha quando a pergunta tem a ver com ele e
 cita o arquivo de onde tirou a informação.
 
@@ -22,38 +22,235 @@ from astra.coletor import Documento
 from astra.memoria import Embedder, Memoria, Trecho
 from astra.textos import normalizar
 
-EXTENSOES_TEXTO = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".py", ".js", ".ts",
-                   ".java", ".cs", ".sql", ".yaml", ".yml", ".ini", ".xml"}
-EXTENSOES = EXTENSOES_TEXTO | {".pdf", ".docx", ".html", ".htm"}
+EXTENSOES_TEXTO = {
+    # textos e dados
+    ".txt", ".md", ".markdown", ".rst", ".csv", ".tsv", ".json", ".jsonl", ".log", ".xml", ".yaml", ".yml",
+    ".ini", ".cfg", ".conf", ".toml", ".tex", ".srt", ".vtt", ".sql", ".nfo",
+    # código
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".cs", ".c", ".h", ".cpp", ".hpp", ".go", ".rs",
+    ".php", ".rb", ".swift", ".dart", ".lua", ".r", ".m", ".scala", ".sh", ".bat", ".ps1", ".css", ".scss",
+    ".vue", ".svelte", ".gradle", ".properties",
+}
+EXTENSOES_DOCUMENTO = {
+    ".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm", ".epub",   # textos
+    ".xlsx", ".xlsm", ".xls", ".ods",                                     # planilhas
+    ".pptx", ".odp",                                                      # apresentações
+    ".eml", ".msg", ".ipynb",                                             # e-mails e notebooks
+}
+EXTENSOES = EXTENSOES_TEXTO | EXTENSOES_DOCUMENTO
+# o que nunca é texto (não adianta tentar ler)
+BINARIOS = {".exe", ".dll", ".msi", ".zip", ".rar", ".7z", ".gz", ".tar", ".iso", ".png", ".jpg", ".jpeg", ".gif",
+            ".webp", ".bmp", ".ico", ".heic", ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".mp4", ".mkv", ".avi", ".mov",
+            ".webm", ".ttf", ".otf", ".woff", ".woff2", ".pyc", ".db", ".sqlite", ".bin", ".dat", ".lnk", ".tmp"}
+DESCRICAO_TIPOS = ("PDF, Word (.docx e .doc), Excel (.xlsx e .xls), PowerPoint, LibreOffice, RTF, e-book (.epub), "
+                   "e-mail (.eml e .msg), CSV, TXT, Markdown, HTML, JSON, legendas, código e qualquer outro arquivo de texto")
 PREFIXO = "acervo://"
+MAX_LINHAS_PLANILHA = 20000
+
+
+def parece_texto(inicio: bytes) -> bool:
+    """Arquivo de texto com extensão desconhecida? (sem bytes nulos e quase tudo legível)"""
+    if not inicio:
+        return False
+    if b"\x00" in inicio:
+        return False
+    texto = _decodificar(inicio)
+    legiveis = sum(c.isprintable() or c in "\n\r\t" for c in texto)
+    return legiveis / max(len(texto), 1) > 0.95
+
+
+def _decodificar(dados: bytes) -> str:
+    """UTF-8 primeiro; arquivos antigos do Windows costumam estar em cp1252 (Latin-1)."""
+    for codif in ("utf-8-sig", "cp1252"):
+        try:
+            return dados.decode(codif)
+        except UnicodeDecodeError:
+            continue
+    return dados.decode("latin-1", errors="ignore")
+
+
+def _ler_texto(arq: Path) -> str:
+    return _decodificar(arq.read_bytes())
+
+
+class _SemTags:
+    """Tira as tags de um HTML/XML mantendo as quebras de parágrafo."""
+    BLOCOS = re.compile(r"<(?:/p|br\s*/?|/div|/h\d|/li|/tr|text:p|/text:p|/text:h|text:line-break\s*/?)[^>]*>", re.I)
+
+    @classmethod
+    def limpar(cls, html: str) -> str:
+        import html as h
+        html = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.S | re.I)
+        html = re.sub(r"</(?:td|th|table:table-cell)>", " | ", html, flags=re.I)
+        html = cls.BLOCOS.sub("\n", html)
+        texto = h.unescape(re.sub(r"<[^>]+>", " ", html))
+        linhas = (re.sub(r"[ \t]+", " ", l).strip(" |") for l in texto.splitlines())
+        return "\n".join(l for l in linhas if l)
+
+
+def _ler_pdf(arq: Path) -> str:
+    from pypdf import PdfReader
+    paginas = []
+    for i, pagina in enumerate(PdfReader(str(arq)).pages, 1):
+        t = (pagina.extract_text() or "").strip()
+        if t:
+            paginas.append(f"[página {i}]\n{t}")
+    return "\n\n".join(paginas)
+
+
+def _ler_docx(arq: Path) -> str:
+    import docx
+    d = docx.Document(str(arq))
+    partes = [p.text for p in d.paragraphs if p.text.strip()]
+    for tabela in d.tables:
+        for linha in tabela.rows:
+            partes.append(" | ".join(c.text.strip() for c in linha.cells))
+    return "\n".join(partes)
+
+
+def _ler_doc(arq: Path) -> str:
+    """Word antigo (.doc, 97-2003): leitura aproximada do texto guardado no arquivo."""
+    import olefile
+    with olefile.OleFileIO(str(arq)) as ole:
+        dados = ole.openstream("WordDocument").read()
+    candidatos = []
+    for codif, padrao in (("utf-16-le", rb"(?:[\x20-\x7e\xa0-\xff\r\n\t]\x00){4,}"),
+                          ("cp1252", rb"[\x20-\x7e\xa0-\xff\r\n\t]{4,}")):
+        trechos = [m.decode(codif, errors="ignore") for m in re.findall(padrao, dados)]
+        candidatos.append("\n".join(t.strip() for t in trechos if sum(c.isalpha() for c in t) >= 3))
+    return max(candidatos, key=lambda t: sum(c.isalpha() for c in t)).replace("\r", "\n")
+
+
+def _ler_xlsx(arq: Path) -> str:
+    import openpyxl
+    livro = openpyxl.load_workbook(str(arq), read_only=True, data_only=True)
+    partes = []
+    for aba in livro.worksheets:
+        linhas = []
+        for linha in aba.iter_rows(values_only=True):
+            celulas = ["" if v is None else str(v).strip() for v in linha]
+            if any(celulas):
+                linhas.append(" | ".join(celulas).rstrip(" |"))
+            if len(linhas) >= MAX_LINHAS_PLANILHA:
+                break
+        if linhas:
+            partes.append(f"[planilha {aba.title}]\n" + "\n".join(linhas))
+    livro.close()
+    return "\n\n".join(partes)
+
+
+def _ler_xls(arq: Path) -> str:
+    import xlrd
+    livro = xlrd.open_workbook(str(arq))
+    partes = []
+    for aba in livro.sheets():
+        linhas = []
+        for i in range(min(aba.nrows, MAX_LINHAS_PLANILHA)):
+            celulas = [str(v).strip() for v in aba.row_values(i)]
+            if any(celulas):
+                linhas.append(" | ".join(celulas).rstrip(" |"))
+        if linhas:
+            partes.append(f"[planilha {aba.name}]\n" + "\n".join(linhas))
+    return "\n\n".join(partes)
+
+
+def _ler_pptx(arq: Path) -> str:
+    from pptx import Presentation
+    partes = []
+    for i, slide in enumerate(Presentation(str(arq)).slides, 1):
+        textos = []
+        for forma in slide.shapes:
+            if getattr(forma, "has_text_frame", False) and forma.text_frame.text.strip():
+                textos.append(forma.text_frame.text.strip())
+            if getattr(forma, "has_table", False):
+                for linha in forma.table.rows:
+                    textos.append(" | ".join(c.text.strip() for c in linha.cells))
+        if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
+            textos.append("Anotações: " + slide.notes_slide.notes_text_frame.text.strip())
+        if textos:
+            partes.append(f"[slide {i}]\n" + "\n".join(textos))
+    return "\n\n".join(partes)
+
+
+def _ler_opendocument(arq: Path) -> str:
+    import zipfile
+    with zipfile.ZipFile(arq) as z:
+        return _SemTags.limpar(z.read("content.xml").decode("utf-8", errors="ignore"))
+
+
+def _ler_epub(arq: Path) -> str:
+    import zipfile
+    with zipfile.ZipFile(arq) as z:
+        capitulos = sorted(n for n in z.namelist() if n.lower().endswith((".xhtml", ".html", ".htm")))
+        return "\n\n".join(_SemTags.limpar(z.read(n).decode("utf-8", errors="ignore")) for n in capitulos)
+
+
+def _ler_rtf(arq: Path) -> str:
+    from striprtf.striprtf import rtf_to_text
+    return rtf_to_text(_ler_texto(arq), errors="ignore")
+
+
+def _ler_eml(arq: Path) -> str:
+    from email import policy
+    from email.parser import BytesParser
+    msg = BytesParser(policy=policy.default).parsebytes(arq.read_bytes())
+    cabecalho = "\n".join(f"{nome}: {msg[campo]}" for campo, nome in
+                          (("subject", "Assunto"), ("from", "De"), ("to", "Para"), ("date", "Data")) if msg[campo])
+    corpo = msg.get_body(preferencelist=("plain", "html"))
+    texto = corpo.get_content() if corpo else ""
+    if corpo and corpo.get_content_type() == "text/html":
+        texto = _SemTags.limpar(texto)
+    return f"{cabecalho}\n\n{texto}"
+
+
+def _ler_msg(arq: Path) -> str:
+    """E-mail salvo do Outlook (.msg)."""
+    import olefile
+    campos = {"0037": "Assunto", "0C1A": "De", "0E04": "Para", "1000": "Mensagem"}
+    partes = []
+    with olefile.OleFileIO(str(arq)) as ole:
+        for cod, nome in campos.items():
+            for tipo, codif in (("001F", "utf-16-le"), ("001E", "cp1252")):
+                caminho = f"__substg1.0_{cod}{tipo}"
+                if ole.exists(caminho):
+                    valor = ole.openstream(caminho).read().decode(codif, errors="ignore").strip("\x00 ")
+                    if valor:
+                        partes.append(valor if nome == "Mensagem" else f"{nome}: {valor}")
+                    break
+    return "\n".join(partes)
+
+
+def _ler_ipynb(arq: Path) -> str:
+    nb = json.loads(_ler_texto(arq))
+    return "\n\n".join("".join(c.get("source", "")) for c in nb.get("cells", []))
+
+
+def _ler_html(arq: Path) -> str:
+    import trafilatura
+    html = _ler_texto(arq)
+    return trafilatura.extract(html, include_tables=True) or _SemTags.limpar(html)
+
+
+LEITORES: dict[str, Callable[[Path], str]] = {
+    ".pdf": _ler_pdf, ".docx": _ler_docx, ".doc": _ler_doc, ".rtf": _ler_rtf,
+    ".odt": _ler_opendocument, ".ods": _ler_opendocument, ".odp": _ler_opendocument,
+    ".xlsx": _ler_xlsx, ".xlsm": _ler_xlsx, ".xls": _ler_xls, ".pptx": _ler_pptx,
+    ".epub": _ler_epub, ".eml": _ler_eml, ".msg": _ler_msg, ".ipynb": _ler_ipynb,
+    ".html": _ler_html, ".htm": _ler_html,
+}
 
 
 def extrair_texto(arq: Path) -> str:
     """Lê o texto de um arquivo conforme o tipo. Retorna "" se não souber ler."""
     ext = arq.suffix.lower()
+    if ext in LEITORES:
+        return LEITORES[ext](arq)
     if ext in EXTENSOES_TEXTO:
-        return arq.read_text(encoding="utf-8", errors="ignore")
-    if ext == ".pdf":
-        from pypdf import PdfReader
-        leitor = PdfReader(str(arq))
-        paginas = []
-        for i, pagina in enumerate(leitor.pages, 1):
-            t = (pagina.extract_text() or "").strip()
-            if t:
-                paginas.append(f"[página {i}]\n{t}")
-        return "\n\n".join(paginas)
-    if ext == ".docx":
-        import docx
-        d = docx.Document(str(arq))
-        partes = [p.text for p in d.paragraphs if p.text.strip()]
-        for tabela in d.tables:
-            for linha in tabela.rows:
-                partes.append(" | ".join(c.text.strip() for c in linha.cells))
-        return "\n".join(partes)
-    if ext in (".html", ".htm"):
-        import trafilatura
-        html = arq.read_text(encoding="utf-8", errors="ignore")
-        return trafilatura.extract(html, include_tables=True) or ""
+        return _ler_texto(arq)
+    if ext not in BINARIOS:  # extensão desconhecida: se for texto, lê
+        with open(arq, "rb") as f:
+            if parece_texto(f.read(4096)):
+                return _ler_texto(arq)
     return ""
 
 
@@ -92,6 +289,7 @@ class Acervo:
         self.memoria = Memoria(pasta_indice, embedder, tamanho_trecho, sobreposicao, colecao=colecao)
         self._url = url_de or (lambda rel: PREFIXO + rel)
         self.extensoes = extensoes or EXTENSOES
+        self.aceitar_texto = extensoes is None  # o Obsidian lê só .md; o acervo aceita qualquer texto
         self.arq_estado = pasta_indice / "estado.json"
         self.tamanho_max = tamanho_max_mb * 1024 * 1024
         self.estado: dict[str, dict] = {}
@@ -106,10 +304,25 @@ class Acervo:
     def _relativo(self, arq: Path) -> str:
         return arq.relative_to(self.pasta).as_posix()
 
+    def aceita(self, arq: Path, inicio: bytes | None = None) -> bool:
+        """Formato conhecido, ou (no acervo) qualquer arquivo que seja texto."""
+        ext = arq.suffix.lower()
+        if ext in self.extensoes:
+            return True
+        if not self.aceitar_texto or ext in BINARIOS:
+            return False
+        if inicio is None:
+            try:
+                with open(arq, "rb") as f:
+                    inicio = f.read(4096)
+            except OSError:
+                return False
+        return parece_texto(inicio)
+
     def arquivos(self) -> list[Path]:
         return sorted(p for p in self.pasta.rglob("*")
-                      if p.is_file() and p.suffix.lower() in self.extensoes
-                      and not any(parte.startswith(".") for parte in p.relative_to(self.pasta).parts))
+                      if p.is_file() and not any(parte.startswith(".") for parte in p.relative_to(self.pasta).parts)
+                      and self.aceita(p))
 
     # ---------- indexação ----------
     def _indexar_arquivo(self, arq: Path) -> int:
@@ -189,8 +402,9 @@ class Acervo:
         destino_dir = self.caminho_seguro(subpasta) if subpasta else self.pasta
         destino_dir.mkdir(parents=True, exist_ok=True)
         nome = nome_seguro(nome)
-        if Path(nome).suffix.lower() not in self.extensoes:
-            raise ValueError(f"Tipo de arquivo não suportado. Aceitos: {', '.join(sorted(self.extensoes))}")
+        if not self.aceita(Path(nome), conteudo[:4096]):
+            ext = Path(nome).suffix.lower() or "sem extensão"
+            raise ValueError(f"O formato {ext} ainda não é lido pela ASTRA. Aceitos: {DESCRICAO_TIPOS}.")
         if len(conteudo) > self.tamanho_max:
             raise ValueError("Arquivo maior que o limite configurado (acervo.tamanho_max_mb).")
         destino = destino_dir / nome
