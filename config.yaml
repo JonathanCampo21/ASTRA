@@ -1,0 +1,96 @@
+# ============================================================
+#  ASTRA - configuração principal
+#  Edite este arquivo para mudar modelo, temas e comportamento.
+# ============================================================
+
+# --- Modelo de linguagem (roda localmente no Ollama) ---------
+# perfil: escolha conforme a memória da sua placa de vídeo (VRAM).
+#   auto  -> detecta a GPU NVIDIA e escolhe sozinho
+#   cpu   -> sem GPU ou GPU fraca (lento, mas funciona)
+#   4gb | 6gb | 8gb | 12gb | 16gb | 24gb
+# Veja a tabela completa em astra/models.py ou com: python -m astra doctor
+perfil: auto
+
+# Se quiser forçar um modelo específico do Ollama, preencha aqui
+# (ex.: "llama3.1:8b", "mistral:7b", "gemma3:12b"). Vazio = usa o do perfil.
+modelo_chat: ""
+
+# Modelo de embeddings (transforma texto em vetores para a memória).
+# bge-m3 é multilíngue e vai bem em português. Alternativa leve: nomic-embed-text
+modelo_embeddings: bge-m3
+
+ollama_host: http://localhost:11434
+temperatura: 0.4
+contexto_tokens: 8192
+# Modelos "thinking" (ex.: qwen3) podem raciocinar antes de responder.
+# false = respostas mais rápidas.
+pensar: false
+
+# --- Personalidade --------------------------------------------
+nome: ASTRA
+idioma: português do Brasil
+personalidade: >
+  Você é ASTRA, uma IA pessoal que roda localmente no computador do usuário.
+  É direta, curiosa e honesta. Quando usa conhecimento aprendido da internet,
+  cita as fontes com [1], [2]... Quando não sabe, diz que não sabe.
+
+# --- Conversa ------------------------------------------------
+conversa:
+  analisar_humor: true            # lê o humor/intenção de cada mensagem e adapta o tom
+  raciocinio_automatico: true     # liga o "pensar" sozinho em perguntas complexas
+  mostrar_raciocinio: false       # mostra o raciocínio na tela (quando o modelo suporta)
+  refletir_a_cada: 8              # a cada N mensagens, anota o que aprendeu sobre você
+  max_passos_ferramentas: 6
+  historico_mensagens: 20         # quantas mensagens anteriores ela lembra na conversa
+
+# --- Ferramentas (o que a ASTRA pode fazer sozinha) -----------
+ferramentas:
+  pasta_trabalho: workspace       # única pasta onde ela pode ler/escrever arquivos
+  permitir_codigo: false          # true = pode executar código Python (cuidado!)
+  desligadas: []                  # ex.: [buscar_web, ler_pagina]
+
+# --- Aprendizado pela internet --------------------------------
+temas:
+  - inteligência artificial
+  - programação em Python
+  - astronomia
+  - notícias de tecnologia no Brasil
+
+coleta:
+  resultados_por_tema: 8          # quantos links buscar por tema a cada rodada
+  incluir_noticias: true          # também busca em notícias recentes
+  regiao: br-pt                   # região da busca (DuckDuckGo)
+  respeitar_robots_txt: true
+  pausa_entre_requisicoes: 1.5    # segundos (seja educado com os sites)
+  timeout: 20
+  tamanho_minimo_texto: 400       # ignora páginas com menos caracteres que isso
+  dominios_bloqueados:
+    - facebook.com
+    - instagram.com
+    - tiktok.com
+    - x.com
+    - twitter.com
+  # Sites que você sempre quer ler (opcional). Cada rodada relê estas páginas.
+  urls_fixas: []
+  #  - https://pt.wikipedia.org/wiki/Intelig%C3%AAncia_artificial
+
+# Modo automático: python -m astra auto
+auto:
+  intervalo_horas: 6
+
+# --- Memória (RAG) -------------------------------------------
+memoria:
+  pasta: data/memoria
+  tamanho_trecho: 1200            # caracteres por trecho
+  sobreposicao: 200
+  trechos_por_pergunta: 5
+  distancia_maxima: 0.65          # trechos menos parecidos que isso são ignorados
+
+# --- Fine-tuning (opcional, avançado) --------------------------
+finetune:
+  pares_por_trecho: 2
+  max_trechos: 400
+  epocas: 1
+  taxa_aprendizado: 0.0002
+  lora_r: 16
+  nome_modelo_ollama: astra-ft

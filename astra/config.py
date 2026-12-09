@@ -1,0 +1,125 @@
+"""Carrega o config.yaml e resolve caminhos e modelo."""
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from astra.models import Perfil, resolver_perfil
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+PADROES: dict[str, Any] = {
+    "perfil": "auto",
+    "modelo_chat": "",
+    "modelo_embeddings": "bge-m3",
+    "ollama_host": "http://localhost:11434",
+    "temperatura": 0.4,
+    "contexto_tokens": 8192,
+    "pensar": False,
+    "nome": "ASTRA",
+    "idioma": "português do Brasil",
+    "personalidade": "Você é ASTRA, uma IA pessoal local.",
+    "temas": [],
+    "conversa": {
+        "analisar_humor": True,
+        "raciocinio_automatico": True,
+        "mostrar_raciocinio": False,
+        "refletir_a_cada": 8,
+        "max_passos_ferramentas": 6,
+        "historico_mensagens": 20,
+    },
+    "ferramentas": {"pasta_trabalho": "workspace", "permitir_codigo": False, "desligadas": []},
+    "coleta": {
+        "resultados_por_tema": 8,
+        "incluir_noticias": True,
+        "regiao": "br-pt",
+        "respeitar_robots_txt": True,
+        "pausa_entre_requisicoes": 1.5,
+        "timeout": 20,
+        "tamanho_minimo_texto": 400,
+        "dominios_bloqueados": [],
+        "urls_fixas": [],
+    },
+    "auto": {"intervalo_horas": 6},
+    "memoria": {
+        "pasta": "data/memoria",
+        "tamanho_trecho": 1200,
+        "sobreposicao": 200,
+        "trechos_por_pergunta": 5,
+        "distancia_maxima": 0.65,
+    },
+    "finetune": {
+        "pares_por_trecho": 2,
+        "max_trechos": 400,
+        "epocas": 1,
+        "taxa_aprendizado": 2e-4,
+        "lora_r": 16,
+        "nome_modelo_ollama": "astra-ft",
+    },
+}
+
+
+def _mesclar(base: dict, extra: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in (extra or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _mesclar(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+class Config:
+    def __init__(self, dados: dict, caminho: Path | None = None):
+        self.dados = _mesclar(PADROES, dados)
+        self.caminho = caminho
+        self._perfil: Perfil | None = None
+
+    @classmethod
+    def carregar(cls, caminho: str | Path | None = None) -> "Config":
+        p = Path(caminho) if caminho else RAIZ / "config.yaml"
+        dados = {}
+        if p.exists():
+            dados = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        return cls(dados, p)
+
+    def __getitem__(self, chave: str) -> Any:
+        return self.dados[chave]
+
+    @property
+    def perfil(self) -> Perfil:
+        if self._perfil is None:
+            self._perfil = resolver_perfil(self.dados["perfil"])
+        return self._perfil
+
+    @property
+    def modelo_chat(self) -> str:
+        return self.dados["modelo_chat"] or self.perfil.modelo_chat
+
+    @property
+    def pasta_dados(self) -> Path:
+        base = self.caminho.parent if self.caminho else RAIZ
+        p = base / "data"
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def _base(self) -> Path:
+        return self.caminho.parent if self.caminho else RAIZ
+
+    @property
+    def pasta_trabalho(self) -> Path:
+        p = Path(self.dados["ferramentas"]["pasta_trabalho"])
+        p = p if p.is_absolute() else self._base() / p
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @property
+    def pasta_memoria(self) -> Path:
+        base = self.caminho.parent if self.caminho else RAIZ
+        p = Path(self.dados["memoria"]["pasta"])
+        p = p if p.is_absolute() else base / p
+        p.mkdir(parents=True, exist_ok=True)
+        return p

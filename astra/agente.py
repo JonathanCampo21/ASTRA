@@ -1,0 +1,146 @@
+"""O cérebro da ASTRA: junta persona, humor, memória, ferramentas e o modelo local."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from astra import ferramentas as F
+from astra import humor
+from astra.coletor import Coletor, Documento, Registro
+from astra.config import RAIZ, Config
+from astra.llm import LLM
+from astra.memoria import Memoria, Trecho, formatar_contexto
+from astra.persona import Persona
+
+REGRAS = """Regras:
+- Hoje é {hoje}. Seu conhecimento interno pode estar desatualizado: para fatos recentes, use as ferramentas.
+- Se houver "Conhecimento da memória" abaixo e ele for útil, use-o e cite as fontes como [1], [2].
+- Nunca invente fontes, links ou números. Se não souber e não conseguir descobrir, diga.
+- Use ferramentas quando ajudarem (pesquisar, calcular, ler páginas, lembrar fatos do usuário).
+- Quando o usuário contar algo duradouro sobre si, use a ferramenta `lembrar`."""
+
+
+@dataclass
+class RespostaAstra:
+    texto: str
+    fontes: list[Trecho] = field(default_factory=list)
+    leitura: humor.Leitura | None = None
+    ferramentas_usadas: list[str] = field(default_factory=list)
+    pensamento: str = ""
+
+
+class Astra:
+    def __init__(self, cfg: Config | None = None, log: Callable[[str], None] = print):
+        self.cfg = cfg or Config.carregar()
+        self.log = log
+        c = self.cfg
+        self.llm = LLM(c["ollama_host"], c.modelo_chat, c["modelo_embeddings"],
+                       c["temperatura"], c["contexto_tokens"])
+        dados = c.pasta_dados
+        self.registro = Registro(dados / "registro.db")
+        self.coletor = Coletor(c["coleta"], self.registro, dados / "bruto", log=log)
+        self.memoria = Memoria(c.pasta_memoria, self.llm.embeddings,
+                               c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"])
+        self.persona = Persona(dados / "persona.json", c["nome"], c["personalidade"], c["idioma"])
+        self.pasta_trabalho = c.pasta_trabalho
+        self.pasta_conversas = dados / "conversas"
+        self.pasta_conversas.mkdir(exist_ok=True)
+        self.plugins = F.carregar_plugins((c.caminho.parent if c.caminho else RAIZ) / "plugins")
+        self.historico: list[dict] = []
+
+    # ---------------- aprendizado ----------------
+    def indexar(self, doc: Documento) -> int:
+        n = self.memoria.adicionar(doc)
+        self.registro.salvar(doc, n)
+        return n
+
+    def aprender(self, temas: list[str] | None = None, maximo: int | None = None) -> dict:
+        temas = temas or self.cfg["temas"]
+        resumo = {"documentos": 0, "trechos": 0}
+        for tema in temas:
+            for doc in self.coletor.coletar_tema(tema, maximo):
+                resumo["trechos"] += self.indexar(doc)
+                resumo["documentos"] += 1
+        fixas = self.cfg["coleta"].get("urls_fixas") or []
+        if fixas:
+            self.log("[bold]URLs fixas[/bold]")
+            docs = self.coletor.coletar_urls([{"url": u} for u in fixas], "fixas", forcar=True)
+            for doc in docs:
+                resumo["trechos"] += self.indexar(doc)
+                resumo["documentos"] += 1
+        return resumo
+
+    # ---------------- conversa ----------------
+    def _sistema(self, leitura: humor.Leitura, trechos: list[Trecho]) -> str:
+        partes = [self.persona.prompt_sistema(),
+                  REGRAS.format(hoje=datetime.now().strftime("%d/%m/%Y")),
+                  leitura.instrucoes()]
+        if leitura.precisa_informacao_atual and not trechos:
+            partes.append("Esta pergunta parece precisar de informação atual: considere usar `buscar_web`.")
+        ctx = formatar_contexto(trechos)
+        if ctx:
+            partes.append("Conhecimento da memória (aprendido da internet):\n\n" + ctx)
+        return "\n\n".join(partes)
+
+    def responder(self, pergunta: str, ao_escrever: Callable[[str], None] | None = None,
+                  ao_pensar: Callable[[str], None] | None = None,
+                  ao_usar_ferramenta: Callable[[str, dict], None] | None = None) -> RespostaAstra:
+        conv = self.cfg["conversa"]
+        leitura = humor.analisar(self.llm if conv["analisar_humor"] else None, pergunta)
+        mem = self.cfg["memoria"]
+        trechos = self.memoria.buscar(pergunta, mem["trechos_por_pergunta"], mem["distancia_maxima"])
+        pensar = bool(self.cfg["pensar"] or (conv["raciocinio_automatico"] and leitura.complexidade == "complexa"))
+
+        msgs = [{"role": "system", "content": self._sistema(leitura, trechos)}]
+        msgs += self.historico[-conv["historico_mensagens"]:]
+        msgs.append({"role": "user", "content": pergunta})
+
+        resultado = RespostaAstra(texto="", fontes=trechos, leitura=leitura)
+        esquemas = F.esquemas_ativos(self.cfg.dados)
+        for passo in range(conv["max_passos_ferramentas"] + 1):
+            ultima = passo == conv["max_passos_ferramentas"]
+            r = self.llm.conversar(msgs, None if ultima else esquemas, pensar, ao_escrever, ao_pensar)
+            resultado.pensamento += r.pensamento
+            if not r.chamadas:
+                resultado.texto = r.texto
+                break
+            msgs.append({"role": "assistant", "content": r.texto,
+                         "tool_calls": [{"function": {"name": c["nome"], "arguments": c["argumentos"]}}
+                                        for c in r.chamadas]})
+            for c in r.chamadas:
+                if ao_usar_ferramenta:
+                    ao_usar_ferramenta(c["nome"], c["argumentos"])
+                saida = F.executar(self, c["nome"], c["argumentos"])
+                resultado.ferramentas_usadas.append(c["nome"])
+                msgs.append({"role": "tool", "content": saida, "tool_name": c["nome"]})
+
+        self.historico += [{"role": "user", "content": pergunta},
+                           {"role": "assistant", "content": resultado.texto}]
+        self._registrar(pergunta, resultado)
+        self._talvez_refletir()
+        return resultado
+
+    def _registrar(self, pergunta: str, r: RespostaAstra) -> None:
+        arq = self.pasta_conversas / f"{datetime.now():%Y-%m-%d}.jsonl"
+        with open(arq, "a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                "hora": datetime.now().isoformat(timespec="seconds"), "pergunta": pergunta,
+                "resposta": r.texto, "humor": r.leitura.humor if r.leitura else None,
+                "ferramentas": r.ferramentas_usadas, "fontes": [t.url for t in r.fontes],
+            }, ensure_ascii=False) + "\n")
+
+    def _talvez_refletir(self) -> None:
+        self.persona.dados["interacoes"] += 1
+        n = self.cfg["conversa"]["refletir_a_cada"]
+        if n and self.persona.dados["interacoes"] % n == 0:
+            try:
+                self.persona.refletir(self.llm, self.historico[-2 * n:])
+            except Exception as e:
+                self.log(f"[dim](reflexão falhou: {e})[/dim]")
+        self.persona.salvar()
+
+    def nova_conversa(self) -> None:
+        self.historico = []
