@@ -13,6 +13,7 @@ from astra.acervo import Acervo
 from astra import humor
 from astra.coletor import Coletor, Documento, Registro
 from astra.config import RAIZ, Config
+from astra.conversas import Conversas
 from astra.lembretes import Lembretes
 from astra.llm import LLM
 from astra.memoria import Memoria, Trecho, formatar_contexto
@@ -65,6 +66,7 @@ class Astra:
                              c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"],
                              ac.get("tamanho_max_mb", 30))
         self.lembretes = Lembretes(dados / "lembretes.json")
+        self.conversas = Conversas(dados / "conversas" / "salvas")
         self.obsidian = self._abrir_obsidian()
         self.persona = Persona(dados / "persona.json", c["nome"], c["personalidade"], c["idioma"])
         self.pasta_trabalho = c.pasta_trabalho
@@ -146,7 +148,11 @@ class Astra:
                   ao_pensar: Callable[[str], None] | None = None,
                   ao_usar_ferramenta: Callable[[str, dict], None] | None = None,
                   ao_ler: Callable[[humor.Leitura, list[Trecho]], None] | None = None,
-                  ao_corrigir: Callable[[str, str], None] | None = None) -> RespostaAstra:
+                  ao_corrigir: Callable[[str, str], None] | None = None,
+                  historico: list[dict] | None = None) -> RespostaAstra:
+        """Responde à pergunta. `historico` é a conversa em andamento (a interface tem uma por aparelho);
+        sem ele, usa a conversa do terminal."""
+        hist = self.historico if historico is None else historico
         conv = self.cfg["conversa"]
         leitura = humor.analisar(self.llm if conv["analisar_humor"] else None, pergunta)
         trechos = self.buscar_conhecimento(pergunta)
@@ -155,7 +161,7 @@ class Astra:
         pensar = bool(self.cfg["pensar"] or (conv["raciocinio_automatico"] and leitura.complexidade == "complexa"))
 
         msgs = [{"role": "system", "content": self._sistema(leitura, trechos)}]
-        msgs += self.historico[-conv["historico_mensagens"]:]
+        msgs += hist[-conv["historico_mensagens"]:]
         msgs.append({"role": "user", "content": pergunta})
 
         resultado = RespostaAstra(texto="", fontes=trechos, leitura=leitura)
@@ -177,10 +183,9 @@ class Astra:
                 resultado.ferramentas_usadas.append(c["nome"])
                 msgs.append({"role": "tool", "content": saida, "tool_name": c["nome"]})
 
-        self.historico += [{"role": "user", "content": pergunta},
-                           {"role": "assistant", "content": resultado.texto}]
+        hist += [{"role": "user", "content": pergunta}, {"role": "assistant", "content": resultado.texto}]
         self._registrar(pergunta, resultado)
-        self._talvez_refletir()
+        self._talvez_refletir(hist)
         return resultado
 
     def _registrar(self, pergunta: str, r: RespostaAstra) -> None:
@@ -192,12 +197,12 @@ class Astra:
                 "ferramentas": r.ferramentas_usadas, "fontes": [t.url for t in r.fontes],
             }, ensure_ascii=False) + "\n")
 
-    def _talvez_refletir(self) -> None:
+    def _talvez_refletir(self, hist: list[dict]) -> None:
         self.persona.dados["interacoes"] += 1
         n = self.cfg["conversa"]["refletir_a_cada"]
         if n and self.persona.dados["interacoes"] % n == 0:
             try:
-                self.persona.refletir(self.llm, self.historico[-2 * n:])
+                self.persona.refletir(self.llm, hist[-2 * n:])
             except Exception as e:
                 self.log(f"[dim](reflexão falhou: {e})[/dim]")
         self.persona.salvar()

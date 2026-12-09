@@ -11,6 +11,7 @@ import { Topo } from "./componentes/Topo";
 import { Presenca } from "./componentes/Presenca";
 import { Conversa } from "./componentes/Conversa";
 import { PainelAcervo } from "./componentes/PainelAcervo";
+import { PainelConversas } from "./componentes/PainelConversas";
 import { DialogoAparelhos, DialogoSenha } from "./componentes/Dialogos";
 import { Avisos } from "./componentes/Avisos";
 
@@ -27,7 +28,19 @@ export function App({ modo }: { modo: Modo }) {
   const [semConexao, setSemConexao] = useState("");
   const [voz, setVoz] = useState(() => localStorage.getItem(tv ? "astra-voz-tv" : "astra-voz") === "1");
   const [ocupada, setOcupada] = useState(false);
-  const [acervoAberto, setAcervoAberto] = useState(false);
+  const [painel, setPainel] = useState<"" | "acervo" | "conversas">("");
+  const acervoAberto = painel === "acervo";
+  const setAcervoAberto = (v: boolean | ((a: boolean) => boolean)) =>
+    setPainel((p) => ((typeof v === "function" ? v(p === "acervo") : v) ? "acervo" : p === "acervo" ? "" : p));
+  const chaveConversa = tv ? "astra-conversa-tv" : "astra-conversa";
+  const [conversaAtual, setConversaAtualEstado] = useState<string | null>(() => localStorage.getItem(chaveConversa));
+  const conversaRef = useRef(conversaAtual);
+  const [versaoConversas, setVersaoConversas] = useState(0);
+  const definirConversa = useCallback((id: string | null) => {
+    conversaRef.current = id;
+    setConversaAtualEstado(id);
+    if (id) localStorage.setItem(chaveConversa, id); else localStorage.removeItem(chaveConversa);
+  }, [chaveConversa]);
   const [aparelhosAberto, setAparelhosAberto] = useState(false);
   const [senhaAberta, setSenhaAberta] = useState(false);
   const [versaoSenha, setVersaoSenha] = useState(0);
@@ -150,6 +163,7 @@ export function App({ modo }: { modo: Modo }) {
     return (ev: Evento): Fim => {
       despachar({ tipo: "evento", id, ev });
       switch (ev.tipo) {
+        case "conversa": if (ev.conversa) definirConversa(ev.conversa); break;
         case "leitura": setHumor(ev.humor || "neutro"); break;
         case "pensamento": pulsar(0.02); break;
         case "corrigir": texto = ev.texto || ""; break;
@@ -172,7 +186,7 @@ export function App({ modo }: { modo: Modo }) {
       }
       return null;
     };
-  }, [definirEstado, pronta]);
+  }, [definirEstado, pronta, definirConversa]);
 
   // ---------------- conversa desta aba
   const enviarRef = useRef<(t: string) => void>(() => {});
@@ -188,7 +202,7 @@ export function App({ modo }: { modo: Modo }) {
     let final: Fim = null;
     try {
       const r = await api("/api/conversa", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagem: texto }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagem: texto, conversa: conversaRef.current }),
       });
       await lerLinhas(r, (ev) => { final = tratar(ev as Evento) || final; });
       const porVoz = conversaPorVoz.current;
@@ -198,16 +212,40 @@ export function App({ modo }: { modo: Modo }) {
       terminou(tratar({ tipo: "erro", erro: (e as Error).message }), false);
     } finally {
       setOcupada(false);
+      setVersaoConversas((v) => v + 1);
       atualizarStatus();
     }
   }
 
   enviarRef.current = enviar;
 
-  async function novaConversa() {
-    await api("/api/nova", { method: "POST" });
+  const historicoParaMensagens = (lista: { role: string; content: string }[]) =>
+    lista.filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => novaMensagem(m.role === "user" ? "usuario" : "astra", m.content));
+
+  function novaConversa() {
+    if (ocupada) return;
     calar();
-    location.reload();
+    remota.current = null;
+    definirConversa(null); // a conversa antiga continua guardada; a nova nasce na primeira pergunta
+    despachar({ tipo: "trocar", mensagens: [] });
+    setPainel("");
+    pronta();
+  }
+
+  async function abrirConversa(id: string) {
+    if (ocupada) return;
+    calar();
+    try {
+      const c = await json<{ id: string; mensagens: { role: string; content: string }[] }>(`/api/conversas/${id}`);
+      remota.current = null;
+      definirConversa(c.id);
+      despachar({ tipo: "trocar", mensagens: historicoParaMensagens(c.mensagens) });
+      if (matchMedia("(max-width: 820px)").matches) setPainel("");
+      pronta();
+    } catch (e) {
+      avisar("Conversas", `Não consegui abrir: ${(e as Error).message}`, "erro");
+    }
   }
 
   // ---------------- início: senha, status e histórico
@@ -221,10 +259,13 @@ export function App({ modo }: { modo: Modo }) {
         if (info.precisa_senha && !senhaAtual()) await new Promise<void>((ok) => { liberarSenha.current = ok; setSenhaAberta(true); });
       } catch { /* sem servidor: o status avisa */ }
       const s = await atualizarStatus();
-      try {
-        const historico = await json<{ role: string; content: string }[]>("/api/historico");
-        despachar({ tipo: "adicionar", mensagens: historico.map((m) => novaMensagem(m.role === "user" ? "usuario" : "astra", m.content)) });
-      } catch { /* sem histórico */ }
+      const id = conversaRef.current;
+      if (id) {
+        try {
+          const c = await json<{ mensagens: { role: string; content: string }[] }>(`/api/conversas/${id}`);
+          despachar({ tipo: "trocar", mensagens: historicoParaMensagens(c.mensagens) });
+        } catch { definirConversa(null); /* apagada em outro aparelho: começa uma nova */ }
+      }
       if (s?.sincronizando) {
         const t = setInterval(async () => { const e = await atualizarStatus(); if (!e?.sincronizando) clearInterval(t); }, 2500);
       }
@@ -246,17 +287,27 @@ export function App({ modo }: { modo: Modo }) {
         return;
       }
       if (ev.tipo === "usuario") {
+        const mesma = ev.conversa === conversaRef.current;
+        if (!mesma && !tv) return; // conversa de outro aparelho: cada um tem a sua
         calar();
         const resposta = novaMensagem("astra", "", { digitando: true });
-        despachar({ tipo: "adicionar", mensagens: [novaMensagem("usuario", ev.texto, { aparelho: ev.aparelho }), resposta] });
+        const novas = [novaMensagem("usuario", ev.texto, { aparelho: ev.aparelho }), resposta];
+        if (mesma) despachar({ tipo: "adicionar", mensagens: novas });
+        else if (ev.conversa) { // a TV acompanha a conversa de quem estiver perguntando
+          const id = ev.conversa;
+          definirConversa(id);
+          despachar({ tipo: "trocar", mensagens: novas });
+          json<{ mensagens: { role: string; content: string }[] }>(`/api/conversas/${id}`)
+            .then((c) => { if (conversaRef.current === id) despachar({ tipo: "prefixar", mensagens: historicoParaMensagens(c.mensagens) }); })
+            .catch(() => {});
+        }
         remota.current = criarTratador(resposta.id);
-      } else if (ev.tipo === "nova") {
-        location.reload();
-      } else if (remota.current) {
+      } else if (remota.current && ev.conversa === conversaRef.current) {
         const r = remota.current(ev);
         if (r?.fim) {
           remota.current = null;
           terminou(r, vozRef.current && tv); // na TV, a voz lê também o que foi perguntado em outros aparelhos
+          setVersaoConversas((v) => v + 1);
           atualizarStatus();
         }
       }
@@ -271,7 +322,7 @@ export function App({ modo }: { modo: Modo }) {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      setAcervoAberto(false);
+      setPainel("");
       if (pararDeOuvir.current || conversaPorVoz.current) pararMicrofoneRef.current();
     };
     addEventListener("keydown", tecla);
@@ -282,6 +333,7 @@ export function App({ modo }: { modo: Modo }) {
     <>
       <Estrelas leve={tv} />
       <Topo tv={tv} status={status} semConexao={semConexao} voz={voz} acervoAberto={acervoAberto}
+        conversasAberto={painel === "conversas"} aoConversas={() => setPainel((p) => (p === "conversas" ? "" : "conversas"))}
         aoVoz={alternarVoz} aoNova={novaConversa} aoAcervo={() => setAcervoAberto((a) => !a)} aoAparelhos={() => setAparelhosAberto(true)} />
       <main className="palco">
         <Presenca rede={rede} leve={tv} texto={visual.texto} />
@@ -289,6 +341,9 @@ export function App({ modo }: { modo: Modo }) {
           aoEnviar={(t) => enviar(t, true)} aoOuvir={(t) => { calar(); falarResposta(t); }}
           microfone={temMicrofone && !tv} ouvindo={ouvindo} ditado={ditado} aoMicrofone={alternarMicrofone} />
       </main>
+      {painel === "conversas" && <PainelConversas atual={conversaAtual} versao={versaoConversas} aoAbrir={abrirConversa}
+        aoNova={novaConversa} aoFechar={() => setPainel("")}
+        aoApagou={(id) => { if (id === conversaRef.current) novaConversa(); }} />}
       {acervoAberto && <PainelAcervo status={status} aoFechar={() => setAcervoAberto(false)} atualizarStatus={atualizarStatus} />}
       {!tv && <DialogoAparelhos aberto={aparelhosAberto} aoFechar={() => setAparelhosAberto(false)} />}
       <DialogoSenha aberto={senhaAberta} tv={tv} aoEntrar={entrarComSenha} />

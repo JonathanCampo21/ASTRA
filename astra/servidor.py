@@ -4,7 +4,7 @@
 
 Por padrão só aceita conexões do próprio computador. Para usar pelo celular, pela TV ou
 por outro PC da casa, ponha uma `servidor.senha` no config.yaml e rode com `--rede`.
-Todos os aparelhos veem a mesma conversa, ao vivo.
+Cada aparelho tem a sua conversa; quem abre a mesma conversa vê tudo ao vivo (a TV acompanha todas).
 """
 from __future__ import annotations
 
@@ -33,6 +33,11 @@ SEM_CACHE = {"Cache-Control": "no-store"}
 
 class Mensagem(BaseModel):
     mensagem: str
+    conversa: str | None = None  # id da conversa deste aparelho; sem ele, começa uma nova
+
+
+class Titulo(BaseModel):
+    titulo: str
 
 
 INTERVALO_LEMBRETES = 5.0  # segundos entre uma conferida e outra
@@ -224,15 +229,29 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
             raise HTTPException(404, "Lembrete não encontrado.")
         return {"ok": True}
 
-    @app.get("/api/historico")
-    def historico():
-        return [m for m in astra.historico if m["role"] in ("user", "assistant")]
+    # ---------------- conversas guardadas (uma por aparelho, todas ficam no histórico) ----------------
+    @app.get("/api/conversas")
+    def conversas_listar():
+        return astra.conversas.listar()
 
-    @app.post("/api/nova")
-    def nova(request: Request):
-        with trava_conversa:
-            astra.nova_conversa()
-        transmissao.publicar({"tipo": "nova", "origem": request.headers.get("x-astra-cliente", "")})
+    @app.get("/api/conversas/{ident}")
+    def conversas_abrir(ident: str):
+        c = astra.conversas.obter(ident)
+        if not c:
+            raise HTTPException(404, "Conversa não encontrada.")
+        return c
+
+    @app.patch("/api/conversas/{ident}")
+    def conversas_renomear(ident: str, t: Titulo):
+        c = astra.conversas.renomear(ident, t.titulo)
+        if not c:
+            raise HTTPException(404, "Conversa não encontrada.")
+        return {"ok": True, "titulo": c["titulo"]}
+
+    @app.delete("/api/conversas/{ident}")
+    def conversas_apagar(ident: str):
+        if not astra.conversas.apagar(ident):
+            raise HTTPException(404, "Conversa não encontrada.")
         return {"ok": True}
 
     # ---------------- eventos ao vivo (todos os aparelhos) ----------------
@@ -267,19 +286,24 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
             raise HTTPException(400, "mensagem vazia")
         origem = request.headers.get("x-astra-cliente", "")[:64]
         aparelho = tipo_aparelho(request.headers.get("user-agent", ""))
+        atual = astra.conversas.obter(m.conversa or "") or astra.conversas.criar(aparelho)
+        ident = atual["id"]
         fila: queue.Queue = queue.Queue()
         FIM = object()
 
         def enviar(evento: dict) -> None:
+            evento = {**evento, "conversa": ident}
             fila.put(evento)
             transmissao.publicar({**evento, "origem": origem})
 
         def trabalhar() -> None:
             try:
                 with trava_conversa:
-                    transmissao.publicar({"tipo": "usuario", "texto": texto, "origem": origem, "aparelho": aparelho})
+                    transmissao.publicar({"tipo": "usuario", "texto": texto, "origem": origem, "aparelho": aparelho,
+                                          "conversa": ident})
+                    historico = (astra.conversas.obter(ident) or atual)["mensagens"]
                     r = astra.responder(
-                        texto,
+                        texto, historico=list(historico),
                         ao_escrever=lambda t: enviar({"tipo": "texto", "texto": t}),
                         ao_pensar=lambda t: enviar({"tipo": "pensamento", "texto": t}),
                         ao_corrigir=lambda p, t: enviar({"tipo": "corrigir", "pensamento": p, "texto": t}),
@@ -288,8 +312,9 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
                             "tipo": "leitura", "humor": l.humor, "intensidade": l.intensidade,
                             "intencao": l.intencao, "complexidade": l.complexidade}),
                     )
+                    salva = astra.conversas.acrescentar(ident, texto, r.texto) or atual
                     enviar({"tipo": "fim", "texto": r.texto, "ferramentas": r.ferramentas_usadas,
-                            "fontes": [_fonte(t) for t in r.fontes]})
+                            "fontes": [_fonte(t) for t in r.fontes], "titulo": salva["titulo"]})
             except Exception as e:  # Ollama fora do ar, modelo faltando etc.
                 dica = ""
                 if "not found" in str(e).lower():
@@ -298,6 +323,7 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
             finally:
                 fila.put(FIM)
 
+        fila.put({"tipo": "conversa", "conversa": ident, "titulo": atual["titulo"]})  # o aparelho guarda o id
         threading.Thread(target=trabalhar, daemon=True).start()
 
         def fluxo():

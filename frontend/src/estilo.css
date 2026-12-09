@@ -585,3 +585,29 @@ body[data-modo="tv"] .aviso p { font-size: 24px; }
 body[data-modo="tv"] .avisos { width: 520px; }
 
 .fontes .tipo.obsidian { color: #c4a7ff; border-color: rgba(196, 167, 255, .35); }
+
+/* ---------- painel de conversas ---------- */
+.painel-conversas .painel-topo { margin-bottom: 14px; }
+.nova-conversa {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 14px;
+  border-radius: 14px; color: #fff; font: inherit; font-size: 14px; font-weight: 600; border: 0; cursor: pointer;
+  background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 10px 26px -12px var(--c2);
+  transition: filter .2s, transform .15s;
+}
+.nova-conversa:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.nova-conversa svg { width: 18px; height: 18px; stroke-width: 2.4; }
+.painel-conversas .busca { margin-bottom: 6px; }
+.grupo-conversas h3 { margin: 18px 4px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-2); }
+.grupo-conversas ul { list-style: none; margin: 0; padding: 0; }
+.grupo-conversas li { display: flex; align-items: center; gap: 2px; border-radius: 12px; transition: background .15s; }
+.grupo-conversas li:hover { background: rgba(255, 255, 255, .05); }
+.grupo-conversas li.atual { background: color-mix(in srgb, var(--c2) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 30%, transparent); }
+.grupo-conversas .abrir { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--texto); font: inherit; padding: 9px 10px; cursor: pointer; }
+.grupo-conversas .titulo { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grupo-conversas small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--texto-2); }
+.grupo-conversas .acao { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: none; border: 0; color: var(--texto-2); opacity: 0; cursor: pointer; }
+.grupo-conversas li:hover .acao, .grupo-conversas li.atual .acao { opacity: .7; }
+.grupo-conversas .acao:hover { opacity: 1; background: rgba(255, 255, 255, .08); color: var(--texto); }
+.grupo-conversas .acao.apagar:hover { color: #ff8a8a; }
+.grupo-conversas .acao svg { width: 15px; height: 15px; }
+@media (hover: none) { .grupo-conversas .acao { opacity: .6; } }

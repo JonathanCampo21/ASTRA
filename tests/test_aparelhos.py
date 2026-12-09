@@ -101,18 +101,12 @@ def test_transmissao_ao_vivo(tmp_path):
     t.join(timeout=10)
     servidor.should_exit = True
 
+    conversa = recebidos[0].pop("conversa")
     assert recebidos[0] == {"tipo": "usuario", "texto": "o que tem no acervo?", "origem": "cel-1", "aparelho": "celular"}
+    assert conversa and all(e["conversa"] == conversa for e in recebidos[1:])
     assert [e["tipo"] for e in recebidos][-1] == "fim"
     assert "".join(e["texto"] for e in recebidos if e["tipo"] == "texto") == "Você tem um contrato [1]."
     assert all(e["origem"] == "cel-1" for e in recebidos)
-
-
-def test_nova_conversa_avisa_aparelhos(tmp_path):
-    a, c = montar(tmp_path)
-    vistos = []
-    c.app.state.transmissao.publicar = vistos.append
-    c.post("/api/nova", headers={"x-astra-cliente": "pc"})
-    assert vistos == [{"tipo": "nova", "origem": "pc"}]
 
 
 def test_windows_instalar_e_remover(tmp_path, monkeypatch):

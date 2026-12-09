@@ -1,5 +1,5 @@
 import type { Estado } from "../tipos";
-import { IconeAparelhos, IconeMais, IconePasta, IconeTelaCheia, IconeVoz } from "../icones";
+import { IconeAparelhos, IconeConversas, IconeMais, IconePasta, IconeTelaCheia, IconeVoz } from "../icones";
 
 interface Props {
   tv: boolean;
@@ -7,6 +7,8 @@ interface Props {
   semConexao: string;
   voz: boolean;
   acervoAberto: boolean;
+  conversasAberto: boolean;
+  aoConversas: () => void;
   aoVoz: () => void;
   aoNova: () => void;
   aoAcervo: () => void;
@@ -57,7 +59,11 @@ export function Topo(p: Props) {
             <IconeAparelhos /><span className="rotulo">Aparelhos</span>
           </button>
         )}
-        <button id="btn-nova" className="botao" title="Começar uma conversa nova" onClick={p.aoNova}>
+        <button id="btn-conversas" className="botao" aria-expanded={p.conversasAberto} aria-controls="painel-conversas"
+          title="Ver e abrir as conversas guardadas" onClick={p.aoConversas}>
+          <IconeConversas /><span className="rotulo">Conversas</span>
+        </button>
+        <button id="btn-nova" className="botao" title="Começar uma conversa nova (a atual fica guardada em Conversas)" onClick={p.aoNova}>
           <IconeMais /><span className="rotulo">{p.tv ? "Nova" : "Nova conversa"}</span>
         </button>
         {!p.tv && (

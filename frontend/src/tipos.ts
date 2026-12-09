@@ -14,17 +14,28 @@ export interface Fonte {
 }
 
 /** Eventos que o servidor manda durante uma resposta (NDJSON em /api/conversa e SSE em /api/eventos). */
-export type Evento =
+export type Evento = (
+  | { tipo: "conversa"; titulo?: string }
   | { tipo: "usuario"; texto: string; aparelho?: string; origem?: string }
   | { tipo: "leitura"; humor: string; origem?: string }
   | { tipo: "pensamento"; texto: string; origem?: string }
   | { tipo: "corrigir"; pensamento?: string; texto?: string; origem?: string }
   | { tipo: "ferramenta"; nome: string; origem?: string }
   | { tipo: "texto"; texto: string; origem?: string }
-  | { tipo: "fim"; texto?: string; fontes?: Fonte[]; origem?: string }
+  | { tipo: "fim"; texto?: string; fontes?: Fonte[]; titulo?: string; origem?: string }
   | { tipo: "erro"; erro: string; origem?: string }
   | { tipo: "nova"; origem?: string }
-  | { tipo: "lembrete"; id: string; texto: string; quando: string; origem?: string };
+  | { tipo: "lembrete"; id: string; texto: string; quando: string; origem?: string }
+) & { origem?: string; conversa?: string };
+
+export interface ResumoConversa {
+  id: string;
+  titulo: string;
+  criada: string;
+  atualizada: string;
+  aparelho: string;
+  mensagens: number;
+}
 
 export interface Mensagem {
   id: number;

@@ -28,6 +28,7 @@ class LLMFalso:
     def conversar(self, msgs, ferramentas=None, pensar=False, ao_escrever=None, ao_pensar=None, ao_corrigir=None):
         if self.falhar:
             raise RuntimeError("model 'qwen3:8b' not found")
+        self.ultimas_mensagens = list(msgs)
         self.chamadas += 1
         if self.chamadas == 1:
             return Resposta(chamadas=[{"nome": "listar_acervo", "argumentos": {}}])
@@ -67,6 +68,9 @@ def test_conversa_em_streaming_usa_acervo(tmp_path):
     assert up.json() == {"salvos": ["contrato galpão.md"], "erros": []}
 
     ev = eventos(c.post("/api/conversa", json={"mensagem": "Contrato do galpão: aluguel por mês"}))
+    assert ev[0]["tipo"] == "conversa"
+    ident = ev[0]["conversa"]
+    ev = [{k: v for k, v in e.items() if k != "conversa"} for e in ev[1:]]
     tipos = [e["tipo"] for e in ev]
     assert tipos[0] == "leitura" and ev[0]["humor"] == "alegre"
     assert {"tipo": "ferramenta", "nome": "listar_acervo", "argumentos": {}} in ev
@@ -74,9 +78,27 @@ def test_conversa_em_streaming_usa_acervo(tmp_path):
     fim = ev[-1]
     assert fim["tipo"] == "fim" and fim["ferramentas"] == ["listar_acervo"]
     assert fim["fontes"][0]["acervo"] and fim["fontes"][0]["caminho"] == "contrato galpão.md"
-    assert [m["role"] for m in c.get("/api/historico").json()] == ["user", "assistant"]
-    c.post("/api/nova")
-    assert c.get("/api/historico").json() == []
+    salva = c.get(f"/api/conversas/{ident}").json()
+    assert [m["role"] for m in salva["mensagens"]] == ["user", "assistant"]
+    assert salva["titulo"] == "Contrato do galpão: aluguel por mês"
+
+
+def test_cada_aparelho_tem_sua_conversa(tmp_path):
+    a, c = montar(tmp_path)
+    pc = eventos(c.post("/api/conversa", json={"mensagem": "Pergunta do PC"}))[0]["conversa"]
+    cel = eventos(c.post("/api/conversa", json={"mensagem": "Pergunta do celular"}))[0]["conversa"]
+    assert pc != cel
+    eventos(c.post("/api/conversa", json={"mensagem": "Continuação no PC", "conversa": pc}))
+    lista = c.get("/api/conversas").json()
+    assert [x["titulo"] for x in lista] == ["Pergunta do PC", "Pergunta do celular"]  # a mais recente primeiro
+    assert lista[0]["mensagens"] == 4 and lista[1]["mensagens"] == 2
+    # o histórico que vai para o modelo é só o da conversa dele
+    conteudos = [m.get("content") for m in a.llm.ultimas_mensagens]
+    assert "Pergunta do PC" in conteudos and "Pergunta do celular" not in conteudos
+    assert c.patch(f"/api/conversas/{cel}", json={"titulo": "Celular"}).json()["titulo"] == "Celular"
+    assert c.delete(f"/api/conversas/{cel}").status_code == 200
+    assert [x["id"] for x in c.get("/api/conversas").json()] == [pc]
+    assert c.get("/api/conversas/../../config").status_code == 404
 
 
 def test_erro_vira_evento(tmp_path):

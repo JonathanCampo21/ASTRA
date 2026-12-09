@@ -33,6 +33,7 @@ Nada sai do seu PC, exceto as buscas na web.
 | **Lê o humor de quem pergunta** | Antes de responder, classifica humor (alegre, irritado, triste, ansioso, brincalhão...), intenção e complexidade, e ajusta o tom e o tamanho da resposta. |
 | **Raciocina passo a passo** | Em perguntas complexas liga o modo "pensar" do modelo (Qwen3 e outros suportam). `/pensar` no chat mostra o raciocínio. |
 | **Ferramentas (agente)** | Decide sozinha quando pesquisar na web, ler uma página, estudar um assunto, calcular, ver data/hora, ler/salvar arquivos, executar Python (desligado por padrão). |
+| **Conversas separadas** | Cada aparelho tem a sua conversa. **Nova conversa** começa outra sem apagar a anterior, e o painel **Conversas** guarda todas (abrir, renomear, apagar), em qualquer aparelho. A TV acompanha ao vivo quem estiver perguntando. |
 | **Conversa por voz** | Clique no 🎙️ e fale: ela responde falando e volta a ouvir sozinha, como uma conversa. Silêncio ou `Esc` encerra. |
 | **Lembretes** | "Me lembra de ligar pro cliente amanhã às 9h": na hora, aparece um aviso em todos os aparelhos abertos (e ela fala, se a voz estiver ligada). |
 | **Obsidian** | Lê o seu vault, busca nas notas, cria notas novas e escreve na nota do dia. As fontes abrem direto no Obsidian. |

@@ -21,6 +21,8 @@ export function novaMensagem(papel: Mensagem["papel"], texto = "", extra: Partia
 
 export type Acao =
   | { tipo: "adicionar"; mensagens: Mensagem[] }
+  | { tipo: "trocar"; mensagens: Mensagem[] }
+  | { tipo: "prefixar"; mensagens: Mensagem[] }
   | { tipo: "evento"; id: number; ev: Evento };
 
 /** Aplica um evento do servidor à resposta `id`. */
@@ -48,5 +50,7 @@ function aplicar(m: Mensagem, ev: Evento): Mensagem {
 
 export function conversa(estado: Mensagem[], acao: Acao): Mensagem[] {
   if (acao.tipo === "adicionar") return [...estado, ...acao.mensagens];
+  if (acao.tipo === "trocar") return acao.mensagens;
+  if (acao.tipo === "prefixar") return [...acao.mensagens, ...estado];
   return estado.map((m) => (m.id === acao.id ? aplicar(m, acao.ev) : m));
 }
