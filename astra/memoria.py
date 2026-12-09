@@ -66,6 +66,10 @@ class Memoria:
                                       meta.get("tema", ""), float(dist)))
         return trechos
 
+    def remover(self, url: str) -> None:
+        """Apaga todos os trechos de uma origem (para reindexar ou esquecer um documento)."""
+        self.colecao.delete(where={"url": url})
+
     def total(self) -> int:
         return self.colecao.count()
 

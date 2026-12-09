@@ -3,7 +3,11 @@
 ASTRA roda **no seu computador**, com um modelo de linguagem aberto (via [Ollama](https://ollama.com)).
 Ela estuda sozinha os temas que você escolher na internet, guarda o que aprendeu numa memória
 de longo prazo, conversa com personalidade própria, percebe seu humor, usa ferramentas e
-lembra de você entre as conversas. Nada sai do seu PC, exceto as buscas na web.
+lembra de você entre as conversas. Tem uma **interface visual** no navegador e um **acervo**:
+uma pasta com os seus documentos que ela consulta sempre que precisa.
+Nada sai do seu PC, exceto as buscas na web.
+
+![Interface da ASTRA](docs/interface.png)
 
 ```
  Internet ──► Coletor (busca + extração de texto) ──► Memória vetorial (Chroma)
@@ -19,6 +23,9 @@ lembra de você entre as conversas. Nada sai do seu PC, exceto as buscas na web.
 
 | Recurso | Como funciona |
 |---|---|
+| **Interface visual** | `servidor` abre a ASTRA no navegador: um orbe animado que muda de cor com o seu humor e reage quando ela pensa, usa ferramentas e fala. Mostra fontes, raciocínio e pode ler as respostas em voz alta. |
+| **Computador, celular e TV** | A ASTRA roda no PC e abre em qualquer aparelho da casa pelo navegador: QR code para o celular, **modo TV** com letras grandes e a mesma conversa ao vivo em todos. No PC ela vira app com ícone próprio e pode iniciar junto com o Windows. |
+| **Acervo (seus documentos)** | Uma pasta (no PC, em outro disco ou na rede) com PDFs, Word, planilhas, textos... Ela lê tudo, busca ali sempre que a pergunta tem a ver e cita o arquivo. Dá para enviar arquivos pela interface e pedir para ela anotar coisas. |
 | **Aprende com a internet** | `aprender` pesquisa cada tema do `config.yaml`, baixa as páginas, extrai só o texto útil e guarda na memória. `auto` repete isso de tempos em tempos. |
 | **Memória de longo prazo (RAG)** | Cada resposta consulta a memória e cita as fontes como [1], [2]. |
 | **Personalidade** | Definida no `config.yaml`. Ela também pode **absorver** uma personalidade de um texto (`persona --absorver arquivo.txt`). |
@@ -42,8 +49,12 @@ lembra de você entre as conversas. Nada sai do seu PC, exceto as buscas na web.
 - **Não tem consciência nem sentimentos.** A personalidade é um conjunto de instruções e memórias.
 - **Ela pode aprender coisa errada** da internet. Escolha bem os temas, bloqueie sites ruins
   em `dominios_bloqueados` e use `urls_fixas` para fontes confiáveis.
-- **Imagens, voz e geração de imagem** não estão neste protótipo (são os próximos passos naturais:
-  modelos de visão como `gemma3`/`qwen2.5vl`, Whisper para voz, Stable Diffusion para imagens).
+- **Imagens, microfone e geração de imagem** ainda não estão aqui (próximos passos naturais:
+  modelos de visão como `gemma3`/`qwen2.5vl`, Whisper para ouvir, Stable Diffusion para imagens).
+  A voz da interface usa as vozes do próprio sistema.
+- **A conversa é uma só para a casa toda**: todos os aparelhos conectados veem a mesma conversa.
+  Ela é pensada para uma pessoa (ou uma família), não para vários usuários separados.
+- **O PC precisa estar ligado** para os outros aparelhos usarem a ASTRA.
 - **Respeite os sites**: a coleta obedece ao `robots.txt` e faz pausas entre páginas. Não use
   para copiar conteúdo protegido.
 
@@ -61,12 +72,16 @@ O `perfil: auto` detecta sua GPU NVIDIA e escolhe sozinho. Para escolher na mão
 | perfil | VRAM | modelo | exemplos de placa |
 |---|---|---|---|
 | `cpu` | sem GPU | `qwen3:1.7b` | qualquer PC (lento) |
-| `4gb` | 4 GB | `qwen3:4b` | GTX 1650, RTX 3050 4GB |
-| `6gb` | 6 GB | `qwen3:4b` | RTX 2060, 3050 6GB |
+| `4gb` | 4 GB | `qwen3:4b-instruct-2507-q4_K_M` | GTX 1650, RTX 3050 4GB |
+| `6gb` | 6 GB | `qwen3:4b-instruct-2507-q4_K_M` | RTX 2060, 3050 6GB |
 | `8gb` | 8 GB | `qwen3:8b` | RTX 3060 Ti, 3070, 4060 |
 | `12gb` | 12 GB | `qwen3:14b` | RTX 3060 12GB, 4070 |
 | `16gb` | 16 GB | `qwen3:14b` | RTX 4060 Ti 16GB, 4080 |
 | `24gb` | 24 GB+ | `qwen3:30b` | RTX 3090, 4090 |
+
+Nos perfis de 4 e 6 GB usamos a versão *instruct* do Qwen3 4B, que responde direto. O `qwen3:4b`
+comum pensa sempre antes de responder (mais lento); se usar ele, a ASTRA esconde esse rascunho em
+"💭 raciocínio".
 
 Quer outro modelo? Ponha em `modelo_chat`, por exemplo `llama3.1:8b`, `mistral:7b` ou `gemma3:12b`.
 Para usar ferramentas, prefira modelos com suporte a *tools* (Qwen3, Llama 3.1+, Mistral).
@@ -85,11 +100,12 @@ Para usar ferramentas, prefira modelos com suporte a *tools* (Qwen3, Llama 3.1+,
    O script cria o ambiente virtual, instala as dependências, mostra o diagnóstico da sua GPU
    e baixa os modelos certos.
 
-5. Use:
+5. Use: dê dois cliques em **`Abrir ASTRA.bat`** (abre a interface no navegador) ou, no PowerShell:
 
    ```powershell
-   .\astra.bat aprender
-   .\astra.bat chat
+   .\astra.bat servidor        # interface visual
+   .\astra.bat aprender        # estuda os temas do config.yaml
+   .\astra.bat chat            # conversa pelo terminal
    ```
 
 <details><summary>Instalação manual (se o script der problema)</summary>
@@ -133,6 +149,9 @@ python -m astra instalar
 > No Windows troque `./astra.sh` por `.\astra.bat`. Com o `.venv` ativado, `python -m astra` também funciona.
 
 ```bash
+./astra.sh servidor                       # abre a interface visual em http://localhost:8800
+./astra.sh acervo sincronizar             # lê os arquivos novos/alterados da pasta do acervo
+./astra.sh acervo buscar "contrato"       # procura nos seus documentos
 ./astra.sh doctor                         # checa GPU, Ollama e modelos
 ./astra.sh aprender                       # estuda todos os temas do config.yaml
 ./astra.sh aprender -t "energia solar"    # estuda um tema específico
@@ -147,6 +166,111 @@ python -m astra instalar
 
 Dentro do chat: `/lembrar <fato>`, `/esquecer <palavra>`, `/aprender <tema>`, `/persona`,
 `/memoria`, `/pensar`, `/nova`, `/sair`.
+
+## Interface visual
+
+```bash
+./astra.sh servidor            # Windows: .\astra.bat servidor  (ou dois cliques em "Abrir ASTRA.bat")
+```
+
+Abre `http://localhost:8800` no navegador. Lá você tem:
+
+- **A rede neural 3D da ASTRA**: uma esfera de neurônios que gira e dispara sinais. Muda de cor
+  conforme o humor que ela percebe em você (dourado = alegre, violeta = curioso, rosa = brincalhão,
+  azul profundo = triste, verde-água = ansioso, vermelho = irritado, cinza = cansado) e acelera
+  quando ela pensa, usa uma ferramenta ou fala. Dá para girar arrastando; dois cliques "cutucam" a rede.
+- **Conversa em tempo real**, com o que ela está fazendo enquanto pensa, o raciocínio (quando o
+  modelo pensa) e as fontes clicáveis: as do acervo abrem o seu arquivo. Cada resposta tem
+  **Copiar** e **Ouvir**.
+- **Voz**: lê as respostas em voz alta com a voz do próprio Windows (offline).
+- **Acervo**: arraste arquivos, veja o que está indexado, busque e apague.
+
+### Mexendo na interface (React)
+
+A interface é feita em **React + TypeScript** (pasta `frontend/`). A versão pronta já vem montada
+em `astra/web/`, então **para usar a ASTRA você não precisa de Node.js**. Só para mudar a interface:
+
+```bash
+cd frontend
+npm install
+npm run dev      # abre em http://localhost:5173 e recarrega sozinho; a ASTRA precisa estar rodando (porta 8800)
+npm run build    # gera a versão pronta em astra/web/
+```
+
+## Computador, celular e TV
+
+A ASTRA roda no seu PC. Os outros aparelhos da casa abrem ela pelo navegador, sem instalar nada,
+e **todos veem a mesma conversa ao vivo**: pergunte pelo celular e a resposta aparece na TV.
+
+### No computador
+
+- **Como app**: no Edge ou no Chrome, com a ASTRA aberta, clique no ícone de instalar na barra de
+  endereço (ou menu ⋯ → *Aplicativos* → *Instalar*). Ela ganha janela e ícone próprios.
+- **Iniciar junto com o Windows**:
+
+  ```powershell
+  .\astra.bat windows instalar          # só neste PC
+  .\astra.bat windows instalar --rede   # já aberta para celular e TV (precisa de senha)
+  .\astra.bat windows remover           # desfaz
+  ```
+
+  Ela passa a rodar escondida (sem janela preta) quando você entra no Windows, e aparece um
+  atalho **ASTRA** na área de trabalho. O registro fica em `data/servidor.log`.
+
+### Liberar para a rede da casa (uma vez)
+
+1. No `config.yaml`, escolha uma senha:
+
+   ```yaml
+   servidor:
+     senha: "uma-senha-sua"
+   ```
+
+2. Abra com `.\astra.bat servidor --rede` (ou use `windows instalar --rede`).
+3. Na primeira vez, o Windows pergunta se libera o acesso: marque **Redes privadas**.
+
+Sem senha, a ASTRA se recusa a abrir para a rede.
+
+### No celular
+
+Na interface do PC, clique em **📱 Aparelhos** e aponte a câmera do celular para o QR code:
+ele já entra com a senha. Para virar app: no Android, menu ⋮ → *Adicionar à tela inicial*;
+no iPhone, Safari → *Compartilhar* → *Adicionar à Tela de Início*.
+Para falar em vez de digitar, use o microfone do próprio teclado do celular.
+
+### Na TV
+
+Abra o navegador da TV e digite o endereço que aparece em **📱 Aparelhos**, terminando em `/tv`
+(ex.: `http://192.168.0.10:8800/tv`).
+
+- **Samsung**: app *Internet*. **LG**: *Navegador da Web*.
+- **Android TV / Google TV / Fire TV**: instale um navegador, como o *TV Bro* ou o *Silk*.
+- O modo TV mostra o orbe grande e a conversa em letras grandes. Dá para usar com o controle
+  remoto, mas o mais prático é perguntar pelo celular e ver a resposta no telão.
+- Ligue **🔊 Voz** na TV para ela ler as respostas pelas caixas de som da TV.
+
+### Fora de casa (opcional)
+
+Para usar a ASTRA na rua sem abrir portas no roteador, use o [Tailscale](https://tailscale.com)
+(gratuito para uso pessoal): instale no PC e no celular e entre com a mesma conta. Com
+`tailscale serve 8800` no PC, você ganha um endereço `https://` que funciona de qualquer lugar,
+e no celular ela vira um app completo. **Não** redirecione a porta 8800 no roteador: a ASTRA
+não foi feita para ficar exposta na internet.
+
+## Acervo: seus documentos
+
+É o "servidor de informações" da ASTRA: uma pasta onde ficam os seus documentos.
+
+- Por padrão é a pasta `acervo/` dentro do projeto. Para usar outra, mude `acervo.pasta` no
+  `config.yaml`, por exemplo `D:/Documentos/ASTRA` ou uma pasta da rede como `//NAS/documentos`.
+- Formatos: **PDF, Word (.docx), CSV, TXT, Markdown, HTML, JSON** e arquivos de código.
+  PDFs escaneados (só imagem) ainda não são lidos.
+- Coloque arquivos direto na pasta (e clique em **⟳ Sincronizar** ou rode `acervo sincronizar`),
+  ou arraste pela interface. Arquivos alterados são relidos e os apagados são esquecidos.
+- Ao abrir o servidor, ela sincroniza a pasta sozinha (`acervo.sincronizar_ao_iniciar`).
+- Na conversa ela consulta o acervo sozinha e cita o arquivo. Também dá para pedir:
+  *"o que tem no meu acervo?"*, *"procure no acervo o contrato do galpão"*,
+  *"anote que a reunião com o cliente é sexta às 14h"* (vira um arquivo em `acervo/notas/`).
 
 ### Personalizar
 
@@ -196,6 +320,11 @@ astra/                código
   persona.py          personalidade e memória sobre o usuário
   humor.py            leitura de humor/intenção
   ferramentas.py      ferramentas e sistema de plugins
+  acervo.py           leitura e indexação dos seus documentos
+  servidor.py         servidor web local (interface e API)
+  web/                a interface visual (HTML, CSS e JavaScript, sem internet) e o modo TV
+  rede.py             endereço na rede e QR code
+  sistema.py          iniciar com o Windows e atalho
   dataset.py, finetune.py
 plugins/              suas ferramentas extras
 data/                 tudo que ela aprende (apague para "zerar" a ASTRA)
@@ -203,6 +332,8 @@ data/                 tudo que ela aprende (apague para "zerar" a ASTRA)
   bruto/              páginas baixadas (jsonl por dia)
   persona.json        personalidade e fatos sobre você
   conversas/          histórico das conversas
+  acervo_indice/      índice dos seus documentos
+acervo/               seus documentos (a pasta pode ser trocada no config.yaml)
 workspace/            única pasta onde ela pode ler/escrever arquivos
 ```
 
@@ -217,6 +348,6 @@ workspace/            única pasta onde ela pode ler/escrever arquivos
 
 ## Próximos passos sugeridos
 
-Interface web (Open WebUI ou Gradio), voz (Whisper + TTS), visão (modelos multimodais),
+Falar com ela pelo microfone no PC (Whisper local), ler PDFs escaneados (OCR), visão (modelos multimodais),
 agendador do sistema (Agendador de Tarefas do Windows / cron) para o modo `auto`, e
 avaliação automática da qualidade das respostas.

@@ -1,0 +1,365 @@
+"""Servidor local da ASTRA: interface visual no navegador, modo TV e API do acervo.
+
+    python -m astra servidor            -> abre http://localhost:8800
+
+Por padrão só aceita conexões do próprio computador. Para usar pelo celular, pela TV ou
+por outro PC da casa, ponha uma `servidor.senha` no config.yaml e rode com `--rede`.
+Todos os aparelhos veem a mesma conversa, ao vivo.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import queue
+import secrets
+import threading
+from urllib.parse import unquote
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from astra import __version__
+from astra.acervo import PREFIXO
+
+PASTA_WEB = Path(__file__).resolve().parent / "web"
+LOCAIS = {"127.0.0.1", "localhost", "::1"}
+SEM_CACHE = {"Cache-Control": "no-store"}
+
+
+class Mensagem(BaseModel):
+    mensagem: str
+
+
+def _fonte(t) -> dict:
+    do_acervo = t.url.startswith(PREFIXO)
+    return {"titulo": t.titulo, "url": t.url, "acervo": do_acervo,
+            "caminho": t.url[len(PREFIXO):] if do_acervo else None,
+            "distancia": round(t.distancia, 3)}
+
+
+def tipo_aparelho(user_agent: str) -> str:
+    ua = (user_agent or "").lower()
+    if any(x in ua for x in ("smart-tv", "smarttv", "tizen", "webos", "web0s", "hbbtv", "googletv",
+                             "android tv", "aft", "bravia", "netcast", "roku", "crkey")):
+        return "tv"
+    if any(x in ua for x in ("iphone", "android", "mobile")):
+        return "celular"
+    if "ipad" in ua or "tablet" in ua:
+        return "tablet"
+    return "computador"
+
+
+class Transmissao:
+    """Envia os eventos da conversa para todos os aparelhos conectados (Server-Sent Events)."""
+
+    def __init__(self):
+        self._ouvintes: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
+        self._trava = threading.Lock()
+
+    def entrar(self) -> tuple[asyncio.AbstractEventLoop, asyncio.Queue]:
+        par = (asyncio.get_running_loop(), asyncio.Queue(maxsize=2000))
+        with self._trava:
+            self._ouvintes.add(par)
+        return par
+
+    def sair(self, par) -> None:
+        with self._trava:
+            self._ouvintes.discard(par)
+
+    def publicar(self, evento: dict) -> None:
+        """Pode ser chamado de qualquer thread."""
+        with self._trava:
+            ouvintes = list(self._ouvintes)
+        for loop, fila in ouvintes:
+            try:
+                loop.call_soon_threadsafe(self._colocar, fila, evento)
+            except RuntimeError:  # loop já fechou
+                self.sair((loop, fila))
+
+    @staticmethod
+    def _colocar(fila: asyncio.Queue, evento: dict) -> None:
+        if not fila.full():  # aparelho travado não segura os outros
+            fila.put_nowait(evento)
+
+    @property
+    def conectados(self) -> int:
+        return len(self._ouvintes)
+
+
+def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
+    app = FastAPI(title="ASTRA", version=__version__, docs_url=None, redoc_url=None)
+    senha = str(astra.cfg["servidor"].get("senha") or "")
+    trava_conversa = threading.Lock()
+    estado_sync: dict[str, Any] = {"rodando": False, "ultimo": None}
+    transmissao = Transmissao()
+    app.state.transmissao = transmissao
+
+    # ---------------- senha (opcional) ----------------
+    @app.middleware("http")
+    async def exigir_senha(request: Request, call_next):
+        if senha and request.url.path.startswith("/api/") and request.url.path != "/api/info":
+            # o navegador manda a senha do cabeçalho codificada (aceita acentos e emoji)
+            enviada = unquote(request.headers.get("x-astra-senha") or "") or request.query_params.get("senha") or ""
+            if not secrets.compare_digest(enviada.encode("utf-8"), str(senha).encode("utf-8")):
+                return JSONResponse({"erro": "senha incorreta"}, status_code=401)
+        resposta = await call_next(request)
+        if request.url.path.startswith("/web/"):
+            # o navegador sempre confere se o arquivo mudou: depois de atualizar, a tela nova aparece sozinha
+            resposta.headers["Cache-Control"] = "no-cache"
+        return resposta
+
+    # ---------------- páginas ----------------
+    @app.get("/")
+    def pagina():
+        return FileResponse(PASTA_WEB / "index.html", headers=SEM_CACHE)
+
+    @app.get("/tv")
+    def pagina_tv():
+        return FileResponse(PASTA_WEB / "tv.html", headers=SEM_CACHE)
+
+    # o app instalável (PWA) precisa destes dois na raiz do site
+    @app.get("/manifest.webmanifest")
+    def manifesto():
+        return FileResponse(PASTA_WEB / "manifest.webmanifest", media_type="application/manifest+json")
+
+    @app.get("/sw.js")
+    def service_worker():
+        return FileResponse(PASTA_WEB / "sw.js", media_type="text/javascript", headers=SEM_CACHE)
+
+    app.mount("/web", StaticFiles(directory=PASTA_WEB), name="web")
+
+    # ---------------- informações ----------------
+    @app.get("/api/info")
+    def info():
+        return {"nome": astra.cfg["nome"], "versao": __version__, "precisa_senha": bool(senha)}
+
+    @app.get("/api/estado")
+    def estado():
+        arquivos = astra.acervo.listar()
+        return {
+            "nome": astra.cfg["nome"], "versao": __version__, "modelo": astra.llm.modelo,
+            "memoria_trechos": astra.memoria.total(),
+            "acervo_arquivos": len(arquivos), "acervo_trechos": astra.acervo.total_trechos(),
+            "acervo_pendentes": sum(1 for a in arquivos if not a["indexado"]),
+            "acervo_pasta": str(astra.acervo.pasta),
+            "sincronizando": estado_sync["rodando"], "ultima_sincronizacao": estado_sync["ultimo"],
+            "plugins": astra.plugins, "fatos_usuario": len(astra.persona.dados["usuario"]["fatos"]),
+            "ocupada": trava_conversa.locked(), "aparelhos_conectados": transmissao.conectados,
+        }
+
+    @app.get("/api/conectar")
+    def conectar(request: Request):
+        """Endereço e QR code para abrir a ASTRA no celular ou na TV."""
+        from astra.rede import endereco_rede, qr_svg
+        em_rede = host not in LOCAIS
+        resposta: dict[str, Any] = {"rede_ativa": em_rede, "porta": porta, "tem_senha": bool(senha)}
+        if not em_rede:
+            return resposta
+        # a senha só vai junto no QR quando quem pede é o próprio PC (quem já está na frente dele)
+        do_pc = (request.client.host if request.client else "") in LOCAIS
+        url = endereco_rede(porta, senha if do_pc else "")
+        url_tv = endereco_rede(porta, "", "/tv")
+        if not url:
+            resposta["erro"] = "Não encontrei o endereço deste PC na rede. Ele está conectado ao Wi-Fi ou cabo?"
+            return resposta
+        resposta.update({"url": url.split("#")[0], "url_tv": url_tv, "qr": qr_svg(url),
+                         "senha_no_qr": bool(senha and do_pc)})
+        return resposta
+
+    @app.get("/api/historico")
+    def historico():
+        return [m for m in astra.historico if m["role"] in ("user", "assistant")]
+
+    @app.post("/api/nova")
+    def nova(request: Request):
+        with trava_conversa:
+            astra.nova_conversa()
+        transmissao.publicar({"tipo": "nova", "origem": request.headers.get("x-astra-cliente", "")})
+        return {"ok": True}
+
+    # ---------------- eventos ao vivo (todos os aparelhos) ----------------
+    @app.get("/api/eventos")
+    async def eventos(request: Request):
+        par = transmissao.entrar()
+        _, fila = par
+
+        async def fluxo():
+            try:
+                yield "retry: 3000\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        return
+                    try:
+                        ev = await asyncio.wait_for(fila.get(), timeout=15)
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"  # mantém a conexão viva (TVs e celulares derrubam conexões paradas)
+                        continue
+                    yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
+            finally:
+                transmissao.sair(par)
+
+        return StreamingResponse(fluxo(), media_type="text/event-stream",
+                                 headers={**SEM_CACHE, "X-Accel-Buffering": "no"})
+
+    # ---------------- conversa (streaming em NDJSON) ----------------
+    @app.post("/api/conversa")
+    def conversa(m: Mensagem, request: Request):
+        texto = m.mensagem.strip()
+        if not texto:
+            raise HTTPException(400, "mensagem vazia")
+        origem = request.headers.get("x-astra-cliente", "")[:64]
+        aparelho = tipo_aparelho(request.headers.get("user-agent", ""))
+        fila: queue.Queue = queue.Queue()
+        FIM = object()
+
+        def enviar(evento: dict) -> None:
+            fila.put(evento)
+            transmissao.publicar({**evento, "origem": origem})
+
+        def trabalhar() -> None:
+            try:
+                with trava_conversa:
+                    transmissao.publicar({"tipo": "usuario", "texto": texto, "origem": origem, "aparelho": aparelho})
+                    r = astra.responder(
+                        texto,
+                        ao_escrever=lambda t: enviar({"tipo": "texto", "texto": t}),
+                        ao_pensar=lambda t: enviar({"tipo": "pensamento", "texto": t}),
+                        ao_corrigir=lambda p, t: enviar({"tipo": "corrigir", "pensamento": p, "texto": t}),
+                        ao_usar_ferramenta=lambda n, a: enviar({"tipo": "ferramenta", "nome": n, "argumentos": a}),
+                        ao_ler=lambda l, tr: enviar({
+                            "tipo": "leitura", "humor": l.humor, "intensidade": l.intensidade,
+                            "intencao": l.intencao, "complexidade": l.complexidade}),
+                    )
+                    enviar({"tipo": "fim", "texto": r.texto, "ferramentas": r.ferramentas_usadas,
+                            "fontes": [_fonte(t) for t in r.fontes]})
+            except Exception as e:  # Ollama fora do ar, modelo faltando etc.
+                dica = ""
+                if "not found" in str(e).lower():
+                    dica = " Parece que falta um modelo: rode `python -m astra instalar`."
+                enviar({"tipo": "erro", "erro": f"{e}{dica}"})
+            finally:
+                fila.put(FIM)
+
+        threading.Thread(target=trabalhar, daemon=True).start()
+
+        def fluxo():
+            while True:
+                ev = fila.get()
+                if ev is FIM:
+                    return
+                yield json.dumps(ev, ensure_ascii=False, default=str) + "\n"
+
+        return StreamingResponse(fluxo(), media_type="application/x-ndjson",
+                                 headers={**SEM_CACHE, "X-Accel-Buffering": "no"})
+
+    # ---------------- acervo ----------------
+    @app.get("/api/acervo")
+    def acervo_listar():
+        return astra.acervo.listar()
+
+    @app.post("/api/acervo")
+    async def acervo_enviar(arquivos: list[UploadFile] = File(...)):
+        salvos, erros = [], []
+        for up in arquivos:
+            try:
+                conteudo = await up.read()
+                p = await asyncio.to_thread(astra.acervo.guardar, up.filename or "arquivo", conteudo)
+                salvos.append(p.relative_to(astra.acervo.pasta).as_posix())
+            except Exception as e:
+                erros.append(f"{up.filename}: {e}")
+        return {"salvos": salvos, "erros": erros}
+
+    @app.delete("/api/acervo")
+    def acervo_apagar(caminho: str):
+        try:
+            astra.acervo.apagar(caminho)
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        except FileNotFoundError:
+            raise HTTPException(404, "arquivo não encontrado")
+        return {"ok": True}
+
+    @app.get("/api/acervo/arquivo")
+    def acervo_arquivo(caminho: str):
+        try:
+            p = astra.acervo.caminho_seguro(caminho)
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        if not p.is_file():
+            raise HTTPException(404, "arquivo não encontrado")
+        return FileResponse(p, filename=p.name, content_disposition_type="inline")
+
+    @app.get("/api/acervo/buscar")
+    def acervo_buscar(q: str, k: int = 8):
+        return [{**_fonte(t), "texto": t.texto} for t in astra.acervo.buscar(q, k)]
+
+    @app.post("/api/acervo/sincronizar")
+    def acervo_sincronizar():
+        if estado_sync["rodando"]:
+            return {"iniciado": False, "motivo": "já está sincronizando"}
+        iniciar_sincronizacao()
+        return {"iniciado": True}
+
+    def iniciar_sincronizacao() -> None:
+        estado_sync["rodando"] = True
+
+        def rodar():
+            try:
+                r = astra.sincronizar_acervo()
+                estado_sync["ultimo"] = r.resumo()
+            except Exception as e:
+                estado_sync["ultimo"] = f"erro: {e}"
+            finally:
+                estado_sync["rodando"] = False
+
+        threading.Thread(target=rodar, daemon=True).start()
+
+    app.state.iniciar_sincronizacao = iniciar_sincronizacao
+    return app
+
+
+def ja_rodando(porta: int) -> bool:
+    """Já tem uma ASTRA nesta porta? (ex.: iniciada com o Windows)"""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/info", timeout=1.5) as r:
+            return "versao" in json.loads(r.read())
+    except Exception:
+        return False
+
+
+def rodar(astra, host: str | None = None, porta: int | None = None, abrir: bool | None = None) -> None:
+    import uvicorn
+    import webbrowser
+
+    s = astra.cfg["servidor"]
+    host = host or s["host"]
+    porta = int(porta or s["porta"])
+    abrir = s.get("abrir_navegador", True) if abrir is None else abrir
+    if host not in LOCAIS and not s.get("senha"):
+        raise SystemExit("Para abrir a ASTRA na rede (celular, TV, outro PC), defina servidor.senha "
+                         "no config.yaml. Sem senha, qualquer pessoa da rede poderia usá-la.")
+    endereco = f"http://localhost:{porta}"
+    if ja_rodando(porta):
+        astra.log(f"A ASTRA já está rodando em {endereco}. Abrindo o navegador.")
+        if abrir:
+            webbrowser.open(endereco)
+        return
+    app = criar_app(astra, host, porta)
+    if astra.cfg["acervo"].get("sincronizar_ao_iniciar", True):
+        app.state.iniciar_sincronizacao()
+    astra.log(f"[bold magenta]{astra.cfg['nome']}[/bold magenta] no ar em [link={endereco}]{endereco}[/link]  "
+              f"(Ctrl+C para desligar)")
+    if host not in LOCAIS:
+        from astra.rede import endereco_rede
+        url = endereco_rede(porta)
+        if url:
+            astra.log(f"[cyan]Na rede:[/cyan] {url}   •   TV: {url.rstrip('/')}/tv")
+            astra.log("[dim]Ou clique em \"📱 Aparelhos\" na interface e leia o QR code com o celular.[/dim]")
+    if abrir:
+        threading.Timer(1.5, lambda: webbrowser.open(endereco)).start()
+    uvicorn.run(app, host=host, port=porta, log_level="warning", timeout_graceful_shutdown=3)

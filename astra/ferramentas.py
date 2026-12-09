@@ -126,6 +126,32 @@ def consultar_memoria(ctx, pergunta: str) -> str:
     return formatar_contexto(trechos) or "Nada relevante na memória."
 
 
+@ferramenta("Procura nos documentos do ACERVO do usuário (PDFs, planilhas, textos, anotações que ele guardou). "
+            "Use para perguntas sobre os arquivos, projetos, clientes ou anotações dele.",
+            pergunta="O que procurar")
+def buscar_acervo(ctx, pergunta: str) -> str:
+    from astra.memoria import formatar_contexto
+    trechos = ctx.acervo.buscar(pergunta, k=6)
+    return formatar_contexto(trechos) or "Nada relevante no acervo."
+
+
+@ferramenta("Lista os arquivos guardados no acervo do usuário.")
+def listar_acervo(ctx) -> str:
+    itens = ctx.acervo.listar()
+    if not itens:
+        return "O acervo está vazio."
+    return "\n".join(f"- {i['caminho']} ({i['tamanho'] // 1024 or 1} KB, {i['trechos']} trechos)" for i in itens[:200])
+
+
+@ferramenta("Guarda uma anotação no acervo do usuário (vira um arquivo .md em notas/ e pode ser buscada depois). "
+            "Use quando o usuário pedir para guardar, registrar ou anotar uma informação.",
+            titulo="Título curto da anotação", conteudo="Texto da anotação (Markdown)")
+def guardar_no_acervo(ctx, titulo: str, conteudo: str) -> str:
+    texto = f"# {titulo}\n\n_Anotado em {datetime.now():%d/%m/%Y %H:%M}_\n\n{conteudo}\n"
+    p = ctx.acervo.guardar(f"{titulo[:80]}.md", texto.encode("utf-8"), subpasta="notas")
+    return f"Guardado no acervo: notas/{p.name}"
+
+
 @ferramenta("Guarda um fato importante e duradouro sobre o usuário (nome, gostos, projetos, preferências).",
             fato="O fato, em uma frase")
 def lembrar(ctx, fato: str) -> str:

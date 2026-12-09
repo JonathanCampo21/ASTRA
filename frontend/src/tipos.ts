@@ -1,0 +1,55 @@
+import type { EstadoVisual } from "./visual/rede-neural";
+export type { EstadoVisual };
+
+export type Modo = "normal" | "tv";
+
+export interface Fonte {
+  titulo?: string;
+  url?: string;
+  acervo?: boolean;
+  caminho?: string;
+}
+
+/** Eventos que o servidor manda durante uma resposta (NDJSON em /api/conversa e SSE em /api/eventos). */
+export type Evento =
+  | { tipo: "usuario"; texto: string; aparelho?: string; origem?: string }
+  | { tipo: "leitura"; humor: string; origem?: string }
+  | { tipo: "pensamento"; texto: string; origem?: string }
+  | { tipo: "corrigir"; pensamento?: string; texto?: string; origem?: string }
+  | { tipo: "ferramenta"; nome: string; origem?: string }
+  | { tipo: "texto"; texto: string; origem?: string }
+  | { tipo: "fim"; texto?: string; fontes?: Fonte[]; origem?: string }
+  | { tipo: "erro"; erro: string; origem?: string }
+  | { tipo: "nova"; origem?: string };
+
+export interface Mensagem {
+  id: number;
+  papel: "usuario" | "astra";
+  texto: string;
+  aparelho?: string;
+  etiquetas: { texto: string; ferramenta?: boolean }[];
+  pensamento: string;
+  fontes: Fonte[];
+  digitando: boolean;
+  erro: boolean;
+}
+
+export interface Estado {
+  nome: string;
+  versao: string;
+  modelo: string;
+  memoria_trechos: number;
+  acervo_arquivos: number;
+  acervo_trechos: number;
+  acervo_pendentes: number;
+  acervo_pasta: string;
+  sincronizando: boolean;
+  aparelhos_conectados: number;
+}
+
+export interface ArquivoAcervo {
+  caminho: string;
+  tamanho: number;
+  trechos: number;
+  indexado: boolean;
+}

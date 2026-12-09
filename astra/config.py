@@ -51,6 +51,14 @@ PADROES: dict[str, Any] = {
         "trechos_por_pergunta": 5,
         "distancia_maxima": 0.65,
     },
+    "acervo": {
+        "pasta": "acervo",
+        "sincronizar_ao_iniciar": True,
+        "trechos_por_pergunta": 4,
+        "distancia_maxima": 0.6,
+        "tamanho_max_mb": 30,
+    },
+    "servidor": {"host": "127.0.0.1", "porta": 8800, "senha": "", "abrir_navegador": True},
     "finetune": {
         "pares_por_trecho": 2,
         "max_trechos": 400,
@@ -121,5 +129,12 @@ class Config:
         base = self.caminho.parent if self.caminho else RAIZ
         p = Path(self.dados["memoria"]["pasta"])
         p = p if p.is_absolute() else base / p
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @property
+    def pasta_acervo(self) -> Path:
+        p = Path(self.dados["acervo"]["pasta"]).expanduser()
+        p = p if p.is_absolute() else self._base() / p
         p.mkdir(parents=True, exist_ok=True)
         return p

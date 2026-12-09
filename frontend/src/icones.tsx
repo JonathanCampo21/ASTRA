@@ -1,0 +1,17 @@
+// Ícones em SVG (desenhados com linhas, herdam a cor do texto).
+import type { ReactNode } from "react";
+
+const Icone = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 24 24" aria-hidden="true">{children}</svg>;
+
+export const IconeVoz = () => <Icone><path d="M4 10v4h4l5 4V6L8 10H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /><path d="M19 6a8.5 8.5 0 0 1 0 12" /></Icone>;
+export const IconeOuvir = () => <Icone><path d="M4 10v4h4l5 4V6L8 10H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></Icone>;
+export const IconeAparelhos = () => <Icone><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></Icone>;
+export const IconeMais = () => <Icone><path d="M12 5v14M5 12h14" /></Icone>;
+export const IconePasta = () => <Icone><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Icone>;
+export const IconeTelaCheia = () => <Icone><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Icone>;
+export const IconeEnviar = () => <Icone><path d="M12 19V5M5 12l7-7 7 7" /></Icone>;
+export const IconeCopiar = () => <Icone><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></Icone>;
+export const IconeFechar = () => <Icone><path d="M6 6l12 12M18 6L6 18" /></Icone>;
+export const IconeSincronizar = () => <Icone><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16" /><path d="M20 20v-4h-4" /></Icone>;
+export const IconeLixo = () => <Icone><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></Icone>;
+export const IconeArquivo = () => <Icone><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></Icone>;
