@@ -109,26 +109,76 @@ def ler_nota(ctx, nota: str) -> str:
     return f"# {vault._relativo(p)}\n\n{p.read_text(encoding='utf-8', errors='replace')[:6000]}"
 
 
-@ferramenta("Cria uma nota nova no Obsidian do usuário (em Markdown). Use quando ele pedir para anotar, registrar ou "
-            "criar uma nota no Obsidian.",
-            titulo="Título da nota", conteudo="Conteúdo em Markdown",
-            pasta="Pasta dentro do vault (vazio = a pasta padrão da ASTRA)")
-def criar_nota(ctx, titulo: str, conteudo: str, pasta: str = "") -> str:
+_TAG_INVALIDA = re.compile(r"[^\w/-]+", re.UNICODE)
+
+
+def tags_obsidian(texto: str) -> list[str]:
+    """'Projeto Lumos, #reunião, 2026' -> ['projeto-lumos', 'reunião', 'ano-2026'] (regras de tag do Obsidian)."""
+    saida = []
+    for t in re.split(r"[,;\n]+", texto or ""):
+        t = _TAG_INVALIDA.sub("-", t.strip().lstrip("#").lower().replace(" ", "-")).strip("-/")
+        if not t:
+            continue
+        if t.isdigit():  # o Obsidian não aceita tag só de números
+            t = f"ano-{t}" if len(t) == 4 else f"n{t}"
+        if t not in saida:
+            saida.append(t)
+    return saida
+
+
+def _propriedades(tags: list[str], **extra) -> str:
+    linhas = ["---", f"criado: {datetime.now():%Y-%m-%dT%H:%M}"]
+    linhas += [f"{k}: {v}" for k, v in extra.items() if v]
+    if tags:
+        linhas.append("tags:")
+        linhas += [f"  - {t}" for t in tags]
+    linhas.append("---")
+    return "\n".join(linhas) + "\n\n"
+
+
+def _relacionadas(vault, texto: str, excluir: str = "") -> list[str]:
+    """Notas parecidas no vault, para virar [[links]] (o que faz o Obsidian virar uma rede de ideias)."""
+    try:
+        trechos = vault.buscar(texto[:1500], 8, 0.55)
+    except Exception:
+        return []
+    nomes = []
+    for t in trechos:
+        nome = Path(t.titulo).stem
+        if nome and nome != excluir and nome not in nomes:
+            nomes.append(nome)
+    return nomes[:4]
+
+
+@ferramenta("Cria uma nota nova no Obsidian do usuário. Escreva no formato do Obsidian: títulos com ##, "
+            "[[Nome de outra nota]] para ligar notas, '- [ ] tarefa' para tarefas, '> [!note]' / '> [!warning]' "
+            "para destaques e ==texto== para marcar. Use quando ele pedir para anotar, registrar ou criar uma nota "
+            "no Obsidian. A ASTRA acrescenta sozinha as propriedades, as tags e os links para notas parecidas.",
+            titulo="Título da nota (vira o nome do arquivo)", conteudo="Conteúdo em Markdown do Obsidian",
+            pasta="Pasta dentro do vault (vazio = a pasta padrão da ASTRA)",
+            tags="Tags separadas por vírgula (ex.: 'reunião, projeto lumos'); vazio = nenhuma")
+def criar_nota(ctx, titulo: str, conteudo: str, pasta: str = "", tags: str = "") -> str:
     vault, erro = _vault(ctx)
     if erro:
         return erro
     pasta = pasta.strip() or ctx.cfg.get("obsidian", {}).get("pasta", "ASTRA")
-    cabecalho = f"---\ncriado: {datetime.now():%Y-%m-%d %H:%M}\norigem: ASTRA\n---\n\n"
+    titulo = re.sub(r"\s+", " ", re.sub(r'[*"\\/<>:|?#^\[\]]+', " ", titulo)).strip() or "Nota"
+    corpo = conteudo.strip()
+    ligadas = [n for n in _relacionadas(vault, f"{titulo}\n{corpo}", titulo) if f"[[{n}" not in corpo]
+    if ligadas:
+        corpo += "\n\n## Relacionadas\n" + "\n".join(f"- [[{n}]]" for n in ligadas)
+    texto = _propriedades(["astra"] + [t for t in tags_obsidian(tags) if t != "astra"], origem="ASTRA") + corpo + "\n"
     try:
-        destino = vault.guardar(titulo.strip() + ".md", (cabecalho + conteudo.strip() + "\n").encode("utf-8"), pasta)
+        destino = vault.guardar(titulo + ".md", texto.encode("utf-8"), pasta)
     except (ValueError, PermissionError) as e:
         return f"Não consegui criar a nota: {e}"
+    extra = f" Ligada a: {', '.join(ligadas)}." if ligadas else ""
     return (f"Nota criada no Obsidian: {vault._relativo(destino)} (vault '{vault.pasta.name}', "
-            f"arquivo {destino}). Diga ao usuário em que pasta ela ficou.")
+            f"arquivo {destino}).{extra} Diga ao usuário em que pasta ela ficou.")
 
 
-@ferramenta("Acrescenta texto no fim de uma nota do Obsidian (ou na nota diária de hoje).",
-            nota="Nome da nota, ou 'hoje' para a nota diária", texto="O que acrescentar (Markdown)")
+@ferramenta("Acrescenta texto no fim de uma nota do Obsidian (ou na nota diária de hoje, com o horário).",
+            nota="Nome da nota, ou 'hoje' para a nota diária", texto="O que acrescentar (Markdown do Obsidian)")
 def anexar_nota(ctx, nota: str, texto: str) -> str:
     nome = nota
     vault, erro = _vault(ctx)
@@ -139,10 +189,68 @@ def anexar_nota(ctx, nota: str, texto: str) -> str:
     if not p:
         return f"Não achei a nota '{nome}'. Se quiser, crie com criar_nota."
     p.parent.mkdir(parents=True, exist_ok=True)
-    antes = p.read_text(encoding="utf-8", errors="replace") if p.exists() else f"# {datetime.now():%d/%m/%Y}\n"
-    p.write_text(antes.rstrip("\n") + "\n\n" + texto.strip() + "\n", encoding="utf-8")
+    if p.exists():
+        antes = p.read_text(encoding="utf-8", errors="replace")
+    else:  # nota diária nova
+        antes = _propriedades(["diario"]) + f"# {datetime.now():%d/%m/%Y}\n"
+    novo = texto.strip()
+    if diaria:
+        novo = f"- **{datetime.now():%H:%M}** " + novo.replace("\n", "\n  ")
+    p.write_text(antes.rstrip("\n") + "\n\n" + novo + "\n", encoding="utf-8")
     vault.indexar_arquivo(p)
     return f"Acrescentei em {vault._relativo(p)}."
+
+
+def _tags_da_nota(texto: str) -> set[str]:
+    tags = set()
+    m = re.match(r"---\n(.*?)\n---", texto, re.S)
+    if m:
+        try:
+            import yaml
+            props = yaml.safe_load(m.group(1)) or {}
+            valor = props.get("tags") or props.get("tag") or []
+            tags |= {str(t).lstrip("#").lower() for t in (valor if isinstance(valor, list) else str(valor).split(","))}
+        except Exception:
+            pass
+        texto = texto[m.end():]
+    texto = re.sub(r"```.*?```", "", texto, flags=re.S)
+    tags |= {t.lower() for t in re.findall(r"(?<![\w#&])#([\w/-]*[^\W\d][\w/-]*)", texto)}
+    return {t.strip() for t in tags if t.strip()}
+
+
+@ferramenta("Lista as notas do Obsidian que têm uma tag (inclui as subtags, ex.: projeto/lumos dentro de projeto).",
+            tag="A tag, com ou sem # (ex.: 'reunião')")
+def notas_por_tag(ctx, tag: str) -> str:
+    vault, erro = _vault(ctx)
+    if erro:
+        return erro
+    alvo = (tags_obsidian(tag) or [""])[0]
+    if not alvo:
+        return "Diga qual tag procurar."
+    achadas = []
+    for p in vault.arquivos():
+        tags = _tags_da_nota(p.read_text(encoding="utf-8", errors="replace"))
+        if any(t == alvo or t.startswith(alvo + "/") for t in tags):
+            achadas.append(vault._relativo(p))
+    if not achadas:
+        return f"Nenhuma nota com a tag #{alvo}."
+    return f"Notas com #{alvo} ({len(achadas)}):\n" + "\n".join(f"- {n}" for n in achadas[:60])
+
+
+@ferramenta("Mostra quais notas do Obsidian apontam para uma nota (os links de volta, [[nota]]).",
+            nota="Nome da nota")
+def notas_que_citam(ctx, nota: str) -> str:
+    vault, erro = _vault(ctx)
+    if erro:
+        return erro
+    p = _achar_nota(vault, nota)
+    nome = p.stem if p else nota.strip().removesuffix(".md").split("/")[-1]
+    padrao = re.compile(r"\[\[(?:[^\]|#]*/)?" + re.escape(nome) + r"(?:\.md)?(?:[#|][^\]]*)?\]\]", re.I)
+    citam = [vault._relativo(q) for q in vault.arquivos() if q != p
+             and padrao.search(q.read_text(encoding="utf-8", errors="replace"))]
+    if not citam:
+        return f"Nenhuma nota aponta para [[{nome}]]."
+    return f"Notas que citam [[{nome}]] ({len(citam)}):\n" + "\n".join(f"- {n}" for n in citam[:60])
 
 
 # ============================================================ controle do PC (Windows)

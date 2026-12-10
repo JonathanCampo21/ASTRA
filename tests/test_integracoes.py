@@ -132,6 +132,38 @@ def test_ferramentas_do_obsidian(com_vault):
     assert "Lumos" in I.ler_nota(a, "Projetos/Lumos")
 
 
+def test_tags_no_padrao_do_obsidian():
+    assert I.tags_obsidian("Projeto Lumos, #reunião; 2026, a b/c") == ["projeto-lumos", "reunião", "ano-2026", "a-b/c"]
+    assert I.tags_obsidian("") == []
+
+
+def test_nota_no_formato_do_obsidian(com_vault):
+    a, _, vault = com_vault
+    I.criar_nota(a, "Reunião: Lumos?", "Combinamos a entrega do painel solar do projeto Lumos em março.",
+                 tags="reunião, Projeto Lumos")
+    texto = (vault / "ASTRA" / "Reunião Lumos.md").read_text(encoding="utf-8")
+    assert texto.startswith("---\ncriado: ")
+    assert "tags:\n  - astra\n  - reunião\n  - projeto-lumos" in texto
+    assert "## Relacionadas\n- [[Lumos]]" in texto  # ligou sozinha à nota parecida
+    I.anexar_nota(a, "hoje", "Ligar para o cliente")
+    diaria = (vault / "Diário" / f"{datetime.now():%Y-%m-%d}.md").read_text(encoding="utf-8")
+    assert "  - diario" in diaria and f"- **{datetime.now():%H:%M}** Ligar para o cliente" in diaria
+
+
+def test_tags_e_links_de_volta(com_vault):
+    a, _, vault = com_vault
+    (vault / "Ata.md").write_text("---\ntags: [reuniao, projeto/lumos]\n---\nVer [[Lumos|o projeto]] e #urgente\n",
+                                  encoding="utf-8")
+    (vault / "Codigo.md").write_text("```\n#projeto\n```\nNada aqui.", encoding="utf-8")
+    a.sincronizar_acervo()
+    r = I.notas_por_tag(a, "#projeto")
+    assert "Ata.md" in r and "Codigo.md" not in r
+    assert "Ata.md" in I.notas_por_tag(a, "urgente")
+    assert "Nenhuma nota" in I.notas_por_tag(a, "inexistente")
+    assert "Ata.md" in I.notas_que_citam(a, "Lumos")
+    assert "Nenhuma nota" in I.notas_que_citam(a, "Receitas")
+
+
 def test_obsidian_sem_configurar(tmp_path):
     a, _ = montar(tmp_path)
     assert a.obsidian is None
