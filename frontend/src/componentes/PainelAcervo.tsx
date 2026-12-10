@@ -107,7 +107,7 @@ export function PainelAcervo({ status, aoFechar, atualizarStatus }: Props) {
             <IconeArquivo />
             <a className="nome" target="_blank" rel="noopener" href={linkArquivo(a.caminho)}>{a.caminho}</a>
             <span className={`info ${a.indexado ? "" : "pendente"}`} title={a.aviso || undefined}>{a.indexado ? trechos(a.trechos) : a.aviso ? "esperando o modelo de visão" : "pendente"} · {tamanho(a.tamanho)}</span>
-            <button title="Apagar do acervo" onClick={() => apagar(a)}><IconeLixo /></button>
+            <button title="Apagar do acervo" aria-label={`Apagar ${a.caminho}`} onClick={() => apagar(a)}><IconeLixo /></button>
           </li>
         ))}
       </ul>

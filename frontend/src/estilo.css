@@ -781,3 +781,15 @@ body[data-estado="erro"] { --c1: #ffb3a1; --c2: #e0442b; --c3: #4a0d05; }
 .entrada .anexar { flex: none; align-self: flex-end; }
 .aviso-anexo { flex: 0 0 100%; margin: 2px 0 0 12px; font-size: 12px; color: #9fd4ff; }
 body[data-modo="tv"] .entrada:has(.anexar) { padding-left: 18px; }
+
+/* ---------- toque: alvos de pelo menos 44px no celular e no tablet ---------- */
+@media (pointer: coarse) {
+  .topo .botao, .topo button { min-height: 44px; min-width: 44px; }
+  .anexar, .microfone, .enviar { width: 42px; height: 42px; }
+  .fechar { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+  .acao { min-width: 44px; min-height: 44px; }
+  .anexo button { width: 28px; height: 28px; }
+  .ritmos button { min-height: 44px; }
+  .lista-arquivos li button { min-width: 44px; min-height: 44px; }
+  .lista-arquivos .nome { padding: 10px 0; }
+}

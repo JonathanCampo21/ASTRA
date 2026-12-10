@@ -31,6 +31,8 @@ export function criarHolograma(el, opcoes = {}) {
   let cor1 = [160, 220, 255], cor2 = [60, 140, 255], alvo1 = cor1, alvo2 = cor2;
   const leve = !!opcoes.leve;
   let parado = false, vivo = true, quadroId = 0;
+  // qualidade adaptativa: se o aparelho não der conta (~30 quadros/s), desliga o brilho caro
+  let semBloom = leve, mediaDt = 1 / 60, tempoMedido = 0;
   const parar = new AbortController();
   const observadores = [];
   const aleatorio = (a, b) => a + Math.random() * (b - a);
@@ -379,7 +381,7 @@ export function criarHolograma(el, opcoes = {}) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!leve) {
+    if (!semBloom) {
       pctx.globalCompositeOperation = "copy";
       pctx.drawImage(buf, 0, 0, pequeno.width, pequeno.height);
       mctx.globalCompositeOperation = "copy";
@@ -403,6 +405,11 @@ export function criarHolograma(el, opcoes = {}) {
     const dt = Math.min(0.05, (agora - (ultimoQuadro || agora)) / 1000);
     ultimoQuadro = agora;
     tempo += dt;
+    if (!semBloom && !document.hidden) {
+      mediaDt += (dt - mediaDt) * 0.05;
+      tempoMedido += dt;
+      if (tempoMedido > 3 && mediaDt > 1 / 28) semBloom = true;
+    }
     for (const k in est) est[k] += (alvo[k] - est[k]) * Math.min(1, dt * 2.5);
     cor1 = misturar(cor1, alvo1, Math.min(1, dt * 3));
     cor2 = misturar(cor2, alvo2, Math.min(1, dt * 3));
