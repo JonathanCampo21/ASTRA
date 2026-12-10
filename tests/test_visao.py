@@ -42,8 +42,8 @@ class VisaoFalsa:
             raise ModeloVisaoIndisponivel("Estou baixando o modelo de visão.")
         return "Texto na imagem: Boleto da internet, vence 15/12\nDescrição: print de um boleto."
 
-    def ler_pdf_escaneado(self, arq):
-        return "[página 1]\nTexto na imagem: Contrato de locação assinado"
+    def ler_paginas_pdf(self, arq, indices):
+        return {i: "Texto na imagem: Contrato de locação assinado" for i in indices}
 
 
 # ------------------------------------------------------------ conversão
@@ -216,3 +216,46 @@ def test_cobra_a_ferramenta_quando_diz_que_salvou_sem_salvar(tmp_path):
                     ao_corrigir=lambda p, t: corrigidos.append(t))
     assert r.ferramentas_usadas == ["guardar_no_acervo"] and corrigidos == [""]
     assert (a.acervo.pasta / "notas" / "Reunião.md").exists()
+
+
+# ------------------------------------------------------------ correções da revisão
+def test_pedido_criativo_nao_e_cobrado():
+    assert not pede_acao("cria um poema sobre o mar")
+    assert not pede_acao("você lembra de mim?")
+    assert pede_acao("salva isso no acervo") and pede_acao("me lembra de ligar às 18h")
+
+
+def test_ollama_fechado_nao_finge_que_baixa():
+    def fora():
+        raise ConnectionError("recusado")
+    baixados = []
+    llm = SimpleNamespace(cliente=ClienteFalso(), modelos_instalados=fora,
+                          baixar_modelo=lambda *a, **k: baixados.append(a))
+    with pytest.raises(ModeloVisaoIndisponivel, match="Ollama não está respondendo"):
+        Visao(llm, log=lambda s: None).ler_png(para_png(_imagem()))
+    assert baixados == []
+
+
+def test_chat_respeita_leitura_de_imagens_desligada(tmp_path):
+    a, c = montar(tmp_path)
+    a.visao = VisaoFalsa()
+    a.ler_imagens = False
+    url = base64.b64encode(_imagem()).decode()
+    c.post("/api/conversa", json={"mensagem": "o que é isso?", "imagens": [url]})
+    assert "leitura de imagens está desligada" in json.dumps(a.llm.ultimas_mensagens, ensure_ascii=False)
+
+
+def test_pdf_com_capa_digitada_e_paginas_escaneadas(tmp_path, monkeypatch):
+    import pypdf
+    paginas = [SimpleNamespace(extract_text=lambda: "Capa: Contrato entre Ztec e Lumos, versão final"),
+               SimpleNamespace(extract_text=lambda: ""), SimpleNamespace(extract_text=lambda: "  ")]
+    monkeypatch.setattr(pypdf, "PdfReader", lambda caminho: SimpleNamespace(pages=paginas))
+    v = VisaoFalsa()
+    pedidas = []
+    v.ler_paginas_pdf = lambda arq, indices: pedidas.extend(indices) or {i: f"cláusula escaneada {i}" for i in indices}
+    ac = Acervo(tmp_path / "acervo", tmp_path / "idx", fake_embed, visao=v)
+    arq = ac.pasta / "contrato.pdf"
+    arq.write_bytes(b"%PDF-1.4")
+    texto = ac._extrair(arq)
+    assert pedidas == [1, 2]
+    assert "[página 1]\nCapa" in texto and "[página 3]\ncláusula escaneada 2" in texto

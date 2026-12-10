@@ -266,12 +266,15 @@ class ResultadoSync:
     novos: int = 0
     atualizados: int = 0
     removidos: int = 0
+    pendentes: int = 0
     trechos: int = 0
     erros: list[str] | None = None
 
     def resumo(self) -> str:
         r = (f"{self.novos} novos, {self.atualizados} atualizados, {self.removidos} removidos "
              f"({self.trechos} trechos indexados)")
+        if self.pendentes:
+            r += f"; {self.pendentes} imagens esperando o modelo de visão"
         if self.erros:
             r += f"; {len(self.erros)} com erro"
         return r
@@ -353,10 +356,19 @@ class Acervo:
         ext = arq.suffix.lower()
         if ext in IMAGENS:
             return self.visao.ler_imagem(arq) if self.visao else ""
-        texto = extrair_texto(arq)
-        if ext == ".pdf" and self.visao and len(texto.strip()) < 40:
-            return self.visao.ler_pdf_escaneado(arq)  # PDF escaneado: lê as páginas como imagem
-        return texto
+        if ext == ".pdf" and self.visao:
+            return self._ler_pdf_com_visao(arq)
+        return extrair_texto(arq)
+
+    def _ler_pdf_com_visao(self, arq: Path) -> str:
+        """PDF página a página: as que têm texto são lidas direto; as escaneadas, pelo modelo de visão."""
+        from pypdf import PdfReader
+        textos = [(p.extract_text() or "").strip() for p in PdfReader(str(arq)).pages]
+        vazias = [i for i, t in enumerate(textos) if len(t) < 20]
+        if vazias:
+            for i, t in self.visao.ler_paginas_pdf(arq, vazias).items():
+                textos[i] = t
+        return "\n\n".join(f"[página {i}]\n{t}" for i, t in enumerate(textos, 1) if t.strip())
 
     def _sincronizar(self, log: Callable[[str], None] = print) -> ResultadoSync:
         """Indexa arquivos novos/alterados e esquece os que foram apagados da pasta."""
@@ -377,6 +389,10 @@ class Acervo:
             except Exception as e:
                 r.erros.append(f"{rel}: {e}")
                 log(f"  [yellow]erro em {rel}: {e}[/yellow]")
+                continue
+            if self.estado.get(rel, {}).get("pendente"):
+                r.pendentes += 1
+                log(f"  … {rel}: {self.estado[rel]['pendente']}")
                 continue
             r.trechos += n
             if antigo:

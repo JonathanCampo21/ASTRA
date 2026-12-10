@@ -68,4 +68,5 @@ export interface ArquivoAcervo {
   tamanho: number;
   trechos: number;
   indexado: boolean;
+  aviso?: string;
 }

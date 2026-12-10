@@ -428,6 +428,9 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
 
         def ler_imagens(lista: list[bytes], enviar) -> str:
             from astra.visao import ModeloVisaoIndisponivel, para_png
+            if not getattr(astra, "ler_imagens", True):
+                return ("[Imagem enviada pelo usuário]: a leitura de imagens está desligada (acervo.ler_imagens "
+                        "no config.yaml). Explique isso ao usuário.")
             enviar({"tipo": "ferramenta", "nome": "ler_imagem", "argumentos": {"quantas": len(lista)}})
             partes = []
             for i, b in enumerate(lista, 1):

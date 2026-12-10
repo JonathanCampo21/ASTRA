@@ -170,7 +170,7 @@ export function criarHolograma(el, opcoes = {}) {
     const lista = [];
     const th = aleatorio(0, Math.PI * 2), fi = latitude();
     const base = naEsfera(th, fi, 1);
-    if (!manter(forma, base, 2)) return lista;
+    if (!manter(forma, base, 0)) return lista;
     for (let i = 0, q = Math.round(aleatorio(2, 7)); i < q; i++) {
       const t2 = th + aleatorio(-0.06, 0.06), f2 = fi + aleatorio(-0.06, 0.06);
       const ini = aleatorio(0.9, 1.0), fim = ini + aleatorio(0.05, 0.28);

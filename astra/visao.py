@@ -73,13 +73,14 @@ def converter(arq: Path, destino: Path, formato: str = "png") -> Path:
     return destino
 
 
-def paginas_pdf(arq: Path, limite: int = PAGINAS_ESCANEADAS, escala: float = 2.0) -> list[bytes]:
-    """Renderiza as páginas de um PDF como PNG (para PDFs escaneados, sem texto)."""
+def paginas_pdf(arq: Path, limite: int = PAGINAS_ESCANEADAS, escala: float = 2.0,
+                indices: list[int] | None = None) -> list[bytes]:
+    """Renderiza páginas de um PDF como PNG (as escaneadas, sem texto). `indices` começa em 0."""
     import pypdfium2 as pdfium
     pdf = pdfium.PdfDocument(str(arq))
     try:
         saida = []
-        for i in range(min(len(pdf), limite)):
+        for i in (indices if indices is not None else range(len(pdf)))[:limite]:
             img = pdf[i].render(scale=escala).to_pil().convert("RGB")
             img.thumbnail((LADO_MAX * 1.25, LADO_MAX * 1.25))
             b = io.BytesIO()
@@ -109,8 +110,8 @@ class Visao:
             return True
         try:
             nomes = self.llm.modelos_instalados()
-        except Exception:
-            return False
+        except Exception as e:  # Ollama fechado: não adianta tentar baixar
+            raise ModeloVisaoIndisponivel("O Ollama não está respondendo; abra o Ollama e tente de novo.") from e
         m = self.modelo
         self._pronto = any(i == m or i == f"{m}:latest" for i in nomes)
         return self._pronto
@@ -153,11 +154,9 @@ class Visao:
     def ler_imagem(self, arq: Path) -> str:
         return self.ler_png(para_png(arq.read_bytes()), arq.name)
 
-    def ler_pdf_escaneado(self, arq: Path) -> str:
+    def ler_paginas_pdf(self, arq: Path, indices: list[int]) -> dict[int, str]:
+        """Lê como imagem as páginas indicadas (começando em 0). Devolve {índice: texto}."""
         self.garantir()
-        partes = []
-        for i, png in enumerate(paginas_pdf(arq), 1):
-            t = self.ler_png(png, f"{arq.name}, página {i}")
-            if t:
-                partes.append(f"[página {i}]\n{t}")
-        return "\n\n".join(partes)
+        indices = indices[:PAGINAS_ESCANEADAS]
+        return {i: self.ler_png(png, f"{arq.name}, página {i + 1}")
+                for i, png in zip(indices, paginas_pdf(arq, indices=indices))}

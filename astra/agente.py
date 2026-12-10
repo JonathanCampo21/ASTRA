@@ -60,8 +60,9 @@ def afirma_acao(texto: str) -> bool:
     return bool(_AFIRMA_ACAO.search(texto or ""))
 
 
-_PEDE_ACAO = re.compile(r"\b(anot|salv|cri[ae]|registr|guard|agend|adicion|acrescent|marc|lembr|nota|obsidian)",
-                        re.IGNORECASE)
+# só cobra quando o pedido envolve um destino que exige ferramenta ("cria um poema" não conta)
+_PEDE_ACAO = re.compile(r"\b(anot[ae]|salv[ae]|registr[ae]|guard[ae]|agend[ae]|notas?|obsidian|lembretes?|"
+                        r"me\s+(?:lembr|avis)\w*|acervo|agenda|di[áa]rio)\b", re.IGNORECASE)
 
 
 def pede_acao(pergunta: str) -> bool:
@@ -100,7 +101,9 @@ class Astra:
         self.acervo = Acervo(c.pasta_acervo, dados / "acervo_indice", self.llm.embeddings,
                              c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"],
                              ac.get("tamanho_max_mb", 30), visao=self.visao if ac.get("ler_imagens", True) else None)
-        self.visao.ao_ficar_pronto.append(lambda: self.acervo.sincronizar(log=self.log))
+        self.ler_imagens = bool(ac.get("ler_imagens", True))
+        if self.ler_imagens:
+            self.visao.ao_ficar_pronto.append(lambda: self.acervo.sincronizar(log=self.log))
         self.lembretes = Lembretes(dados / "lembretes.json")
         self.conversas = Conversas(dados / "conversas" / "salvas")
         self.obsidian = self._abrir_obsidian()
