@@ -19,7 +19,7 @@ from astra.lembretes import Lembretes
 from astra.llm import LLM
 from astra.memoria import Memoria, Trecho, formatar_contexto
 from astra.persona import Persona
-from astra.visao import MODELO_PADRAO, Visao
+from astra.visao import Visao
 
 DISTANCIA_PAPO = 0.4  # em conversa casual, só usa conhecimento muito ligado ao assunto
 
@@ -50,7 +50,7 @@ COBRANCA = ("Atenção: na resposta acima você afirmou ter feito uma ação, ma
             "então nada foi feito de verdade. Chame agora a ferramenta certa (ex.: criar_nota para o Obsidian, "
             "criar_lembrete, guardar_no_acervo). Se não for possível, diga com honestidade que não fez.")
 _AFIRMA_ACAO = re.compile(
-    r"\b(salvei|criei|anotei|registrei|guardei|agendei|adicionei|acrescentei|marquei|coloquei|"
+    r"\b(salvei|criei|anotei|registrei|guardei|agendei|adicionei|acrescentei|marquei|coloquei|converti|"
     r"(?:foi|est[áa]|ficou)\s+(?:salv[ao]|criad[ao]|anotad[ao]|registrad[ao]|guardad[ao]|agendad[ao]))\b",
     re.IGNORECASE)
 
@@ -97,12 +97,12 @@ class Astra:
         self.memoria = Memoria(c.pasta_memoria, self.llm.embeddings,
                                c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"])
         ac = c["acervo"]
-        self.visao = Visao(self.llm, ac.get("modelo_visao") or MODELO_PADRAO, log=log)
+        # leitura de imagens desligada = sem visão (nem no acervo, nem no chat)
+        self.visao = Visao(self.llm, ac["modelo_visao"], log=log) if ac["ler_imagens"] else None
         self.acervo = Acervo(c.pasta_acervo, dados / "acervo_indice", self.llm.embeddings,
                              c["memoria"]["tamanho_trecho"], c["memoria"]["sobreposicao"],
-                             ac.get("tamanho_max_mb", 30), visao=self.visao if ac.get("ler_imagens", True) else None)
-        self.ler_imagens = bool(ac.get("ler_imagens", True))
-        if self.ler_imagens:
+                             ac["tamanho_max_mb"], visao=self.visao)
+        if self.visao:
             self.visao.ao_ficar_pronto.append(lambda: self.acervo.sincronizar(log=self.log))
         self.lembretes = Lembretes(dados / "lembretes.json")
         self.conversas = Conversas(dados / "conversas" / "salvas")
@@ -181,6 +181,24 @@ class Astra:
         ctx = formatar_contexto(trechos)
         if ctx:
             partes.append("Conhecimento (do acervo do usuário e do que você aprendeu na internet):\n\n" + ctx)
+        return "\n\n".join(partes)
+
+    def ler_imagens(self, imagens: list) -> str:
+        """Imagens enviadas na conversa (PIL) -> o que o modelo de visão leu, pronto para ir junto da pergunta."""
+        from astra.visao import LADO_MAX, ModeloVisaoIndisponivel, codificar
+        if not self.visao:
+            return ("[Imagem enviada pelo usuário]: a leitura de imagens está desligada (acervo.ler_imagens "
+                    "no config.yaml). Explique isso ao usuário.")
+        partes = []
+        for i, img in enumerate(imagens, 1):
+            rotulo = "[Imagem enviada pelo usuário" + (f" {i}]" if len(imagens) > 1 else "]")
+            try:
+                leitura = self.visao.ler_png(codificar(img, LADO_MAX), "imagem colada no chat")
+                partes.append(f"{rotulo} (lida pelo seu modelo de visão)\n{leitura}")
+            except ModeloVisaoIndisponivel as e:
+                partes.append(f"{rotulo}: não consegui ver a imagem agora. {e} Explique isso ao usuário.")
+            except Exception as e:
+                partes.append(f"{rotulo}: erro ao ler a imagem ({e}). Explique isso ao usuário.")
         return "\n\n".join(partes)
 
     def responder(self, pergunta: str, ao_escrever: Callable[[str], None] | None = None,

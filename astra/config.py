@@ -9,6 +9,7 @@ from typing import Any
 import yaml
 
 from astra.models import Perfil, resolver_perfil
+from astra.textos import decodificar
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -91,22 +92,13 @@ def _mesclar(base: dict, extra: dict) -> dict:
 _CAMINHO_ENTRE_ASPAS = re.compile(r'^(\s*[\w.-]+:\s*)"((?:[A-Za-z]:)?\\[^"]*|[A-Za-z]:\\[^"]*)"(\s*(?:#.*)?)$')
 
 
-def _ler_texto_config(p: Path) -> str:
-    """O Bloco de Notas pode salvar com BOM ou em ANSI (acentos no caminho): aceita os dois."""
-    bruto = p.read_bytes()
-    try:
-        return bruto.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return bruto.decode("cp1252")
-
-
 def _caminhos_windows(texto: str) -> str:
     """O "Copiar como caminho" do Windows põe aspas duplas, e dentro delas a barra invertida vira
     código de escape no YAML (quebra o arquivo). Troca por aspas simples, onde ela vale como está."""
     linhas = []
     for linha in texto.splitlines():
         m = _CAMINHO_ENTRE_ASPAS.match(linha)
-        if m:
+        if m and "\\\\" not in m.group(2):  # já escapado ("C:\\\\Users") está certo: não mexe
             linha = f"{m.group(1)}'{m.group(2).replace(chr(39), chr(39) * 2)}'{m.group(3)}"
         linhas.append(linha)
     return "\n".join(linhas)
@@ -123,7 +115,7 @@ class Config:
         p = Path(caminho) if caminho else RAIZ / "config.yaml"
         dados = {}
         if p.exists():
-            dados = yaml.safe_load(_caminhos_windows(_ler_texto_config(p))) or {}
+            dados = yaml.safe_load(_caminhos_windows(decodificar(p.read_bytes()))) or {}
         return cls(dados, p)
 
     def get(self, chave: str, padrao: Any = None) -> Any:

@@ -5,6 +5,16 @@ import hashlib
 import re
 
 
+def decodificar(dados: bytes) -> str:
+    """UTF-8 primeiro (com ou sem BOM); arquivos antigos do Windows costumam estar em cp1252."""
+    for codif in ("utf-8-sig", "cp1252"):
+        try:
+            return dados.decode(codif)
+        except UnicodeDecodeError:
+            continue
+    return dados.decode("latin-1", errors="ignore")
+
+
 def hash_texto(texto: str) -> str:
     return hashlib.sha256(texto.encode("utf-8", "ignore")).hexdigest()[:24]
 

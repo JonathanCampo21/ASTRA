@@ -1,7 +1,7 @@
 // ASTRA — interface (computador, celular e TV). Conversa com o servidor em Python (FastAPI).
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { Aviso, Estado, EstadoVisual, Evento, Mensagem, Modo } from "./tipos";
-import type { RedeNeural } from "./visual/rede-neural";
+import type { Aviso, Estado, EstadoVisual, Evento, Mensagem, Modo, MsgSalva } from "./tipos";
+import type { Holograma } from "./visual/holograma";
 import { CLIENTE, api, definirSenha, json, lerLinhas, quandoPrecisarDeSenha, senhaAtual } from "./api";
 import { conversa, FERRAMENTAS, novaMensagem } from "./conversa";
 import { calar, falar, liberarAudio } from "./voz";
@@ -50,7 +50,7 @@ export function App({ modo }: { modo: Modo }) {
   const [ditado, setDitado] = useState("");
   const [avisos, setAvisos] = useState<Aviso[]>([]);
 
-  const rede = useRef<RedeNeural | null>(null);
+  const rede = useRef<Holograma | null>(null);
   const vozRef = useRef(voz);
   vozRef.current = voz;
   const liberarSenha = useRef<() => void>(() => {});
@@ -220,7 +220,7 @@ export function App({ modo }: { modo: Modo }) {
 
   enviarRef.current = enviar;
 
-  const historicoParaMensagens = (lista: { role: string; content: string; imagens?: string[] }[]) =>
+  const historicoParaMensagens = (lista: MsgSalva[]) =>
     lista.filter((m) => m.role === "user" || m.role === "assistant")
       .map((m) => novaMensagem(m.role === "user" ? "usuario" : "astra", m.content, m.imagens?.length ? { imagens: m.imagens } : {}));
 
@@ -238,7 +238,7 @@ export function App({ modo }: { modo: Modo }) {
     if (ocupada) return;
     calar();
     try {
-      const c = await json<{ id: string; mensagens: { role: string; content: string; imagens?: string[] }[] }>(`/api/conversas/${id}`);
+      const c = await json<{ id: string; mensagens: MsgSalva[] }>(`/api/conversas/${id}`);
       remota.current = null;
       definirConversa(c.id);
       despachar({ tipo: "trocar", mensagens: historicoParaMensagens(c.mensagens) });
@@ -263,7 +263,7 @@ export function App({ modo }: { modo: Modo }) {
       const id = conversaRef.current;
       if (id) {
         try {
-          const c = await json<{ mensagens: { role: string; content: string; imagens?: string[] }[] }>(`/api/conversas/${id}`);
+          const c = await json<{ mensagens: MsgSalva[] }>(`/api/conversas/${id}`);
           despachar({ tipo: "trocar", mensagens: historicoParaMensagens(c.mensagens) });
         } catch { definirConversa(null); /* apagada em outro aparelho: começa uma nova */ }
       }
@@ -298,7 +298,7 @@ export function App({ modo }: { modo: Modo }) {
           const id = ev.conversa;
           definirConversa(id);
           despachar({ tipo: "trocar", mensagens: novas });
-          json<{ mensagens: { role: string; content: string; imagens?: string[] }[] }>(`/api/conversas/${id}`)
+          json<{ mensagens: MsgSalva[] }>(`/api/conversas/${id}`)
             .then((c) => { if (conversaRef.current === id) despachar({ tipo: "prefixar", mensagens: historicoParaMensagens(c.mensagens) }); })
             .catch(() => {});
         }

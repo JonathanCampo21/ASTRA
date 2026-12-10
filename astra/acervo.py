@@ -20,7 +20,7 @@ from typing import Callable
 
 from astra.coletor import Documento
 from astra.memoria import Embedder, Memoria, Trecho
-from astra.textos import normalizar
+from astra.textos import decodificar as _decodificar, normalizar
 from astra.visao import IMAGENS, ModeloVisaoIndisponivel
 
 EXTENSOES_TEXTO = {
@@ -59,16 +59,6 @@ def parece_texto(inicio: bytes) -> bool:
     return legiveis / max(len(texto), 1) > 0.95
 
 
-def _decodificar(dados: bytes) -> str:
-    """UTF-8 primeiro; arquivos antigos do Windows costumam estar em cp1252 (Latin-1)."""
-    for codif in ("utf-8-sig", "cp1252"):
-        try:
-            return dados.decode(codif)
-        except UnicodeDecodeError:
-            continue
-    return dados.decode("latin-1", errors="ignore")
-
-
 def _ler_texto(arq: Path) -> str:
     return _decodificar(arq.read_bytes())
 
@@ -88,14 +78,17 @@ class _SemTags:
         return "\n".join(l for l in linhas if l)
 
 
-def _ler_pdf(arq: Path) -> str:
+def _paginas_pdf(arq: Path) -> list[str]:
     from pypdf import PdfReader
-    paginas = []
-    for i, pagina in enumerate(PdfReader(str(arq)).pages, 1):
-        t = (pagina.extract_text() or "").strip()
-        if t:
-            paginas.append(f"[página {i}]\n{t}")
-    return "\n\n".join(paginas)
+    return [(p.extract_text() or "").strip() for p in PdfReader(str(arq)).pages]
+
+
+def _juntar_paginas(textos: list[str]) -> str:
+    return "\n\n".join(f"[página {i}]\n{t}" for i, t in enumerate(textos, 1) if t.strip())
+
+
+def _ler_pdf(arq: Path) -> str:
+    return _juntar_paginas(_paginas_pdf(arq))
 
 
 def _ler_docx(arq: Path) -> str:
@@ -342,7 +335,7 @@ class Acervo:
             # o modelo de visão ainda está chegando: guarda como pendente e relê depois
             self.estado[rel] = {"mtime": 0, "tamanho": st.st_size, "trechos": 0, "pendente": str(e)}
             self._salvar_estado()
-            return 0
+            raise
         n = 0
         if texto:
             doc = Documento(url=url, titulo=rel, texto=texto, tema="acervo",
@@ -362,13 +355,12 @@ class Acervo:
 
     def _ler_pdf_com_visao(self, arq: Path) -> str:
         """PDF página a página: as que têm texto são lidas direto; as escaneadas, pelo modelo de visão."""
-        from pypdf import PdfReader
-        textos = [(p.extract_text() or "").strip() for p in PdfReader(str(arq)).pages]
+        textos = _paginas_pdf(arq)
         vazias = [i for i, t in enumerate(textos) if len(t) < 20]
         if vazias:
             for i, t in self.visao.ler_paginas_pdf(arq, vazias).items():
                 textos[i] = t
-        return "\n\n".join(f"[página {i}]\n{t}" for i, t in enumerate(textos, 1) if t.strip())
+        return _juntar_paginas(textos)
 
     def _sincronizar(self, log: Callable[[str], None] = print) -> ResultadoSync:
         """Indexa arquivos novos/alterados e esquece os que foram apagados da pasta."""
@@ -386,13 +378,13 @@ class Acervo:
                 continue
             try:
                 n = self._indexar_arquivo(arq)
+            except ModeloVisaoIndisponivel as e:
+                r.pendentes += 1
+                log(f"  … {rel}: {e}")
+                continue
             except Exception as e:
                 r.erros.append(f"{rel}: {e}")
                 log(f"  [yellow]erro em {rel}: {e}[/yellow]")
-                continue
-            if self.estado.get(rel, {}).get("pendente"):
-                r.pendentes += 1
-                log(f"  … {rel}: {self.estado[rel]['pendente']}")
                 continue
             r.trechos += n
             if antigo:
@@ -448,7 +440,10 @@ class Acervo:
             destino = destino_dir / f"{base} ({i}){ext}"
             i += 1
         destino.write_bytes(conteudo)
-        self._indexar_arquivo(destino)
+        try:
+            self._indexar_arquivo(destino)
+        except ModeloVisaoIndisponivel:
+            pass  # fica guardado e é lido quando o modelo de visão chegar
         return destino
 
     def _apagar(self, relativo: str) -> None:

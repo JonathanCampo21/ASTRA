@@ -74,8 +74,8 @@ def test_heic_do_iphone():
 def test_pdf_escaneado_vira_imagens(tmp_path):
     arq = tmp_path / "scan.pdf"
     Image.new("RGB", (300, 400), "white").save(arq, "PDF")
-    paginas = visao.paginas_pdf(arq)
-    assert len(paginas) == 1 and paginas[0].startswith(b"\x89PNG")
+    paginas = list(visao.paginas_pdf(arq, [0]))
+    assert len(paginas) == 1 and paginas[0][0] == 0 and paginas[0][1].startswith(b"\x89PNG")
 
 
 # ------------------------------------------------------------ modelo de visão
@@ -232,14 +232,13 @@ def test_ollama_fechado_nao_finge_que_baixa():
     llm = SimpleNamespace(cliente=ClienteFalso(), modelos_instalados=fora,
                           baixar_modelo=lambda *a, **k: baixados.append(a))
     with pytest.raises(ModeloVisaoIndisponivel, match="Ollama não está respondendo"):
-        Visao(llm, log=lambda s: None).ler_png(para_png(_imagem()))
+        Visao(llm, "qwen2.5vl:7b", log=lambda s: None).ler_png(para_png(_imagem()))
     assert baixados == []
 
 
 def test_chat_respeita_leitura_de_imagens_desligada(tmp_path):
     a, c = montar(tmp_path)
-    a.visao = VisaoFalsa()
-    a.ler_imagens = False
+    a.visao = None
     url = base64.b64encode(_imagem()).decode()
     c.post("/api/conversa", json={"mensagem": "o que é isso?", "imagens": [url]})
     assert "leitura de imagens está desligada" in json.dumps(a.llm.ultimas_mensagens, ensure_ascii=False)

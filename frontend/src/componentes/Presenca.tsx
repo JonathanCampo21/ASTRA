@@ -1,9 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
-import type { RedeNeural } from "../visual/rede-neural";
+import type { Holograma } from "../visual/holograma";
 import { criarHolograma } from "../visual/holograma";
 
 interface Props {
-  rede: RefObject<RedeNeural | null>;
+  rede: RefObject<Holograma | null>;
   leve: boolean;
   texto: string;
 }

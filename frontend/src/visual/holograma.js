@@ -239,6 +239,12 @@ export function criarHolograma(el, opcoes = {}) {
     ca = Math.cos(ax); sa = Math.sin(ax);
     return [x1, y1 * ca - z1 * sa, y1 * sa + z1 * ca];
   }
+  // a rotação de uma camada é a mesma para todos os pontos: monta a matriz uma vez por quadro
+  function matriz(ay, ax, az = 0) {
+    return [girar([1, 0, 0], ay, ax, az), girar([0, 1, 0], ay, ax, az), girar([0, 0, 1], ay, ax, az)];
+  }
+  const aplicar = (m, [x, y, z]) => [
+    x * m[0][0] + y * m[1][0] + z * m[2][0], x * m[0][1] + y * m[1][1] + z * m[2][1], x * m[0][2] + y * m[1][2] + z * m[2][2]];
   function projetar(v, escala) {
     const persp = 1 / (1 - v[2] * 0.2);
     return [cx + v[0] * raio * persp * escala, cy + v[1] * raio * persp * escala, v[2]];
@@ -264,8 +270,10 @@ export function criarHolograma(el, opcoes = {}) {
     g.addColorStop(1, rgba(cor2, 0));
     x.fillStyle = g; x.fillRect(0, 0, largura, altura);
 
+    const mats = angCamada.map((ang) => matriz(ang, angX));
     for (const p of pecas) {
-      const pts = p.pts.map((v) => projetar(girar(v, angCamada[p.c], angX), escala));
+      const m = mats[p.c];
+      const pts = p.pts.map((v) => projetar(aplicar(m, v), escala));
       let z = 0;
       for (const v of pts) z += v[2];
       z /= pts.length;

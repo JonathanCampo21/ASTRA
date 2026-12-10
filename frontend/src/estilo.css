@@ -755,7 +755,7 @@ body[data-estado="erro"] { --c1: #ffb3a1; --c2: #e0442b; --c3: #4a0d05; }
 .aviso.lembrete strong { color: #9fd4ff; }
 
 /* ---------- imagens no chat ---------- */
-.entrada { position: relative; }
+.entrada { position: relative; flex-wrap: wrap; }
 .anexos { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; padding: 2px 2px 8px; }
 .anexo { position: relative; width: 64px; height: 64px; margin: 0; border-radius: 12px; overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .04); }
@@ -770,16 +770,14 @@ body[data-estado="erro"] { --c1: #ffb3a1; --c2: #e0442b; --c3: #4a0d05; }
   display: grid; place-items: center; transition: color .2s, background .2s; }
 .anexar:hover { color: #fff; background: rgba(255, 255, 255, .07); }
 .anexar svg { width: 18px; height: 18px; }
-.aviso-anexo { font-size: 12px; color: #9fd4ff; }
 .entrada.arrastando { border-color: rgba(108, 196, 255, .6); }
 .solte-aqui { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; pointer-events: none;
   background: rgba(8, 20, 40, .82); color: #bfe4ff; font-size: 14px; letter-spacing: .04em; }
 .msg.usuario.com-imagens { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .imagens-msg { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .imagens-msg img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; border: 1px solid rgba(255, 255, 255, .1); }
-.entrada { flex-wrap: wrap; }
 .entrada:has(.anexar) { padding-left: 7px; }
 .entrada .anexos { order: -1; flex: 0 0 100%; padding-left: 8px; }
 .entrada .anexar { flex: none; align-self: flex-end; }
-.aviso-anexo { flex: 0 0 100%; margin: 2px 0 0 12px; }
+.aviso-anexo { flex: 0 0 100%; margin: 2px 0 0 12px; font-size: 12px; color: #9fd4ff; }
 body[data-modo="tv"] .entrada:has(.anexar) { padding-left: 18px; }

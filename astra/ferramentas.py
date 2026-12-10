@@ -160,28 +160,23 @@ def guardar_no_acervo(ctx, titulo: str, conteudo: str) -> str:
             caminho="Caminho do arquivo no acervo (como aparece em listar_acervo)",
             formato="Formato de saída: png, jpg, webp, pdf, bmp ou tiff")
 def converter_imagem(ctx, caminho: str, formato: str) -> str:
-    from astra.visao import IMAGENS, converter
+    from astra.visao import IMAGENS, abrir_imagem, codificar, formato_saida
     origem = ctx.acervo.caminho_seguro(caminho)
     if not origem.is_file():
         return f"Não encontrei {caminho} no acervo."
     if origem.suffix.lower() not in IMAGENS:
         return f"{caminho} não é uma imagem."
-    ext = "jpg" if formato.lower().lstrip(".") == "jpeg" else formato.lower().lstrip(".")
-    destino = origem.with_suffix(f".{ext}")
-    i = 2
-    while destino.exists():
-        destino = origem.with_name(f"{origem.stem} ({i}).{ext}")
-        i += 1
     try:
-        converter(origem, destino, ext)
+        ext = formato_saida(formato)
     except ValueError as e:
         return str(e)
-    rel = destino.relative_to(ctx.acervo.pasta).as_posix()
+    dados = codificar(abrir_imagem(origem.read_bytes()), formato=ext)
+    pasta = origem.parent.relative_to(ctx.acervo.pasta).as_posix()
     try:
-        ctx.acervo.indexar_arquivo(destino)
-    except Exception:
-        pass
-    return f"Convertido: {rel}"
+        destino = ctx.acervo.guardar(f"{origem.stem}.{ext}", dados, "" if pasta == "." else pasta)
+    except ValueError as e:
+        return f"Não consegui guardar a imagem convertida: {e}"
+    return f"Convertido: {destino.relative_to(ctx.acervo.pasta).as_posix()}"
 
 
 @ferramenta("Guarda um fato importante e duradouro sobre o usuário (nome, gostos, projetos, preferências).",

@@ -268,3 +268,10 @@ def test_config_salva_em_ansi(tmp_path):
     arq = tmp_path / "config.yaml"
     arq.write_bytes('obsidian:\n  vault: "C:\\Users\\João\\Cofre"\n'.encode("cp1252"))
     assert Config.carregar(arq)["obsidian"]["vault"] == "C:\\Users\\João\\Cofre"
+
+
+def test_caminho_ja_escapado_nao_muda(tmp_path):
+    from astra.config import Config
+    arq = tmp_path / "config.yaml"
+    arq.write_text('obsidian:\n  vault: "C:\\\\Users\\\\Ana\\\\Cofre"\n', encoding="utf-8")
+    assert Config.carregar(arq)["obsidian"]["vault"] == "C:\\Users\\Ana\\Cofre"

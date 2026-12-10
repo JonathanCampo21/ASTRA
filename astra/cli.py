@@ -59,7 +59,7 @@ def cmd_doctor(cfg: Config, args) -> None:
         console.print(f"[red]{e}[/red]")
         return
     for m in _modelos(cfg):
-        ok = any(i == m or i == f"{m}:latest" or i.split(":")[0] == m for i in instalados)
+        ok = tem_modelo(instalados, m) or any(i.split(":")[0] == m for i in instalados)
         console.print(f"  {'[green]✓' if ok else '[red]✗'} {m}[/]" + ("" if ok else "  → rode: python -m astra instalar"))
 
 
@@ -81,7 +81,7 @@ def cmd_instalar(cfg: Config, args) -> None:
         console.print(f"[red]{e}[/red]")
         sys.exit(1)
     for m in _modelos(cfg):
-        if any(i == m or i == f"{m}:latest" for i in instalados):
+        if tem_modelo(instalados, m):
             console.print(f"[green]✓ {m}[/green] já está instalado")
             continue
         if not _baixar_com_paciencia(llm, m):

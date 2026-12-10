@@ -7,6 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 
+def tem_modelo(instalados: list[str], nome: str) -> bool:
+    """'qwen3:8b' está em ['qwen3:8b', ...]? Sem etiqueta, vale a ':latest'."""
+    return any(i == nome or i == f"{nome}:latest" for i in instalados)
+
+
 class OllamaIndisponivel(RuntimeError):
     pass
 

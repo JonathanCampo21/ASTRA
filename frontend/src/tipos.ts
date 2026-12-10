@@ -1,4 +1,4 @@
-import type { EstadoVisual } from "./visual/rede-neural";
+import type { EstadoVisual } from "./visual/holograma";
 export type { EstadoVisual };
 
 export interface Aviso { id: number; titulo: string; texto: string; tipo?: "lembrete" | "erro" }
@@ -70,3 +70,6 @@ export interface ArquivoAcervo {
   indexado: boolean;
   aviso?: string;
 }
+
+/** Mensagem como o servidor guarda na conversa (/api/conversas/:id). */
+export interface MsgSalva { role: string; content: string; imagens?: string[] }

@@ -58,16 +58,11 @@ def decodificar_imagem(dado: str) -> bytes:
     return b
 
 
-def miniatura(dados: bytes, lado: int = 360) -> str:
+def miniatura(img, lado: int = 360) -> str:
     """Miniatura JPEG em data URL, para a imagem continuar aparecendo no histórico."""
     import base64
-    import io
-    from astra.visao import _abrir_imagem
-    img = _abrir_imagem(dados)
-    img.thumbnail((lado, lado))
-    b = io.BytesIO()
-    img.save(b, "JPEG", quality=80)
-    return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+    from astra.visao import codificar
+    return "data:image/jpeg;base64," + base64.b64encode(codificar(img, lado, "jpg")).decode()
 
 
 def historico_para_modelo(mensagens: list[dict]) -> list[dict]:
@@ -379,8 +374,9 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
         if len(m.imagens) > MAX_IMAGENS:
             raise HTTPException(400, f"no máximo {MAX_IMAGENS} imagens por mensagem")
         try:
-            imagens = [decodificar_imagem(i) for i in m.imagens]
-            miniaturas = [miniatura(b) for b in imagens]
+            from astra.visao import abrir_imagem
+            imagens = [abrir_imagem(decodificar_imagem(i)) for i in m.imagens]  # abre uma vez só
+            miniaturas = [miniatura(img) for img in imagens]
         except Exception as e:
             raise HTTPException(400, f"Não consegui abrir a imagem: {e}")
         origem = request.headers.get("x-astra-cliente", "")[:64]
@@ -401,7 +397,11 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
                     transmissao.publicar({"tipo": "usuario", "texto": texto, "origem": origem, "aparelho": aparelho,
                                           "conversa": ident, **({"imagens": miniaturas} if miniaturas else {})})
                     historico = (astra.conversas.obter(ident) or atual)["mensagens"]
-                    contexto = ler_imagens(imagens, enviar) if imagens else ""
+                    contexto = ""
+                    if imagens:
+                        if astra.visao:
+                            enviar({"tipo": "ferramenta", "nome": "ler_imagem", "argumentos": {"quantas": len(imagens)}})
+                        contexto = astra.ler_imagens(imagens)
                     pergunta = texto or "O que tem nesta imagem?"
                     if contexto:
                         pergunta = f"{pergunta}\n\n{contexto}"
@@ -425,24 +425,6 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
                 enviar({"tipo": "erro", "erro": f"{e}{dica}"})
             finally:
                 fila.put(FIM)
-
-        def ler_imagens(lista: list[bytes], enviar) -> str:
-            from astra.visao import ModeloVisaoIndisponivel, para_png
-            if not getattr(astra, "ler_imagens", True):
-                return ("[Imagem enviada pelo usuário]: a leitura de imagens está desligada (acervo.ler_imagens "
-                        "no config.yaml). Explique isso ao usuário.")
-            enviar({"tipo": "ferramenta", "nome": "ler_imagem", "argumentos": {"quantas": len(lista)}})
-            partes = []
-            for i, b in enumerate(lista, 1):
-                rotulo = "[Imagem enviada pelo usuário" + (f" {i}]" if len(lista) > 1 else "]")
-                try:
-                    leitura = astra.visao.ler_png(para_png(b), "imagem colada no chat")
-                    partes.append(f"{rotulo} (lida pelo seu modelo de visão)\n{leitura}")
-                except ModeloVisaoIndisponivel as e:
-                    partes.append(f"{rotulo}: não consegui ver a imagem agora. {e} Explique isso ao usuário.")
-                except Exception as e:
-                    partes.append(f"{rotulo}: erro ao ler a imagem ({e}). Explique isso ao usuário.")
-            return "\n\n".join(partes)
 
         fila.put({"tipo": "conversa", "conversa": ident, "titulo": atual["titulo"]})  # o aparelho guarda o id
         threading.Thread(target=trabalhar, daemon=True).start()
