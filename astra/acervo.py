@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -249,9 +250,10 @@ def extrair_texto(arq: Path) -> str:
 
 def nome_seguro(nome: str) -> str:
     """Limpa um nome de arquivo vindo de fora (upload): sem pastas, sem caracteres estranhos."""
-    nome = Path(nome.replace("\\", "/")).name.strip()
+    # o iPhone e o Mac mandam "é" como duas letras (e + acento): junta antes de limpar
+    nome = unicodedata.normalize("NFC", Path(nome.replace("\\", "/")).name).strip()
     nome = re.sub(r"[^\w.\- ()À-ÿ]", "_", nome)
-    return nome.lstrip(".") or "arquivo"
+    return nome.lstrip(".").rstrip(". ") or "arquivo"  # o Windows não aceita ponto no fim
 
 
 @dataclass
@@ -471,6 +473,20 @@ class Acervo:
     def guardar(self, nome: str, conteudo: bytes, subpasta: str = "") -> Path:
         with self._trava:
             return self._guardar(nome, conteudo, subpasta)
+
+    def ler(self, arq: Path) -> str:
+        """Texto de um arquivo do acervo (o mesmo que vai para a memória)."""
+        return normalizar(self._extrair(arq))
+
+    def mover_indice(self, antes: str, depois: str) -> None:
+        """Um arquivo (ou pasta) mudou de lugar: leva junto o que já foi lido."""
+        with self._trava:
+            for rel in list(self.estado):
+                if rel == antes or rel.startswith(antes + "/"):
+                    novo = depois + rel[len(antes):]
+                    self.memoria.mover(self._url(rel), self._url(novo), novo)
+                    self.estado[novo] = self.estado.pop(rel)
+            self._salvar_estado()
 
     def apagar(self, relativo: str) -> None:
         with self._trava:

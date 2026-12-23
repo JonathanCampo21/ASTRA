@@ -43,6 +43,31 @@ export const json = async <T = unknown>(caminho: string, opcoes?: RequestInit): 
 export const linkArquivo = (caminho: string) =>
   `/api/acervo/arquivo?caminho=${encodeURIComponent(caminho)}&senha=${encodeURIComponent(senha)}`;
 
+const naNas = (rota: string, caminho: string, extra = "") =>
+  `/api/nas/${rota}?caminho=${encodeURIComponent(caminho)}${extra}&senha=${encodeURIComponent(senha)}`;
+export const linkNas = (caminho: string, baixar = false) => naNas("arquivo", caminho, baixar ? "&baixar=1" : "");
+export const linkMiniatura = (caminho: string) => naNas("miniatura", caminho);
+
+/** Envia um arquivo para a NAS avisando quantos bytes já foram (o fetch não informa o progresso). */
+export function enviarParaNas(arquivo: File, pasta: string, aoAndar: (bytes: number) => void, sinal: AbortSignal): Promise<string[]> {
+  return new Promise((ok, falha) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `/api/nas?pasta=${encodeURIComponent(pasta)}`);
+    x.setRequestHeader("x-astra-senha", encodeURIComponent(senha));
+    x.upload.onprogress = (e) => aoAndar(Math.min(e.loaded, arquivo.size));
+    x.onload = () => {
+      if (x.status !== 200) return falha(new Error(x.status === 401 ? "senha incorreta" : `o servidor recusou (${x.status})`));
+      ok(JSON.parse(x.responseText).erros);
+    };
+    x.onerror = () => falha(new Error("a conexão caiu"));
+    x.onabort = () => falha(new DOMException("cancelado", "AbortError"));
+    sinal.addEventListener("abort", () => x.abort(), { once: true });
+    const fd = new FormData();
+    fd.append("arquivos", arquivo);
+    x.send(fd);
+  });
+}
+
 /** Lê a resposta em streaming (uma linha JSON por evento). */
 export async function lerLinhas(r: Response, aoLer: (ev: unknown) => void) {
   const leitor = r.body!.getReader();

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import type { Mensagem } from "../tipos";
 import { MensagemAstra } from "./MensagemAstra";
 import { IconeAnexo, IconeEnviar, IconeFechar, IconeMicrofone } from "../icones";
@@ -11,22 +11,27 @@ const SUGESTOES = [
   "Me dá o resumo do dia",
   "Me lembra de beber água em 30 minutos",
   "Quais as notícias de tecnologia de hoje?",
-  "O que tem no meu acervo?",
+  "O que tem na minha NAS?",
 ];
+
+/** Texto que outra parte da tela põe na caixa (ex.: "Perguntar" num arquivo da NAS). */
+export interface Rascunho { texto: string }
 
 interface Props {
   tv: boolean;
   nome: string;
   mensagens: Mensagem[];
   ocupada: boolean;
-  aoEnviar: (texto: string, imagens?: string[]) => void;
+  aoEnviar: (texto: string, imagens?: string[], claude?: boolean) => void;
+  claude: boolean; // mostrar o botão Claude
+  rascunho: Rascunho | null;
   aoOuvir: (texto: string) => void;
   microfone: boolean;
   ouvindo: boolean;
   ditado: string;
   aoMicrofone: () => void;
 }
-type PropsEntrada = Pick<Props, "tv" | "ocupada" | "aoEnviar" | "microfone" | "ouvindo" | "ditado" | "aoMicrofone">;
+type PropsEntrada = Pick<Props, "tv" | "ocupada" | "aoEnviar" | "claude" | "rascunho" | "microfone" | "ouvindo" | "ditado" | "aoMicrofone">;
 
 function BoasVindas({ tv, nome, aoEnviar }: { tv: boolean; nome: string; aoEnviar: (t: string) => void }) {
   return (
@@ -36,7 +41,7 @@ function BoasVindas({ tv, nome, aoEnviar }: { tv: boolean; nome: string; aoEnvia
         <p>Pergunte pelo celular ou pelo computador: a conversa aparece aqui, ao vivo. Ou escreva com o controle remoto aqui embaixo.</p>
       ) : (
         <>
-          <p>Pergunte qualquer coisa, por texto ou por voz. Eu procuro no seu acervo e nas suas notas, pesquiso na internet, crio lembretes e controlo o PC.</p>
+          <p>Pergunte qualquer coisa, por texto ou por voz. Eu procuro nos seus arquivos e nas suas notas, pesquiso na internet, crio lembretes e controlo o PC.</p>
           <div className="sugestoes">
             {SUGESTOES.map((s) => <button key={s} className="sugestao" onClick={() => aoEnviar(s)}>{s}</button>)}
           </div>
@@ -46,12 +51,13 @@ function BoasVindas({ tv, nome, aoEnviar }: { tv: boolean; nome: string; aoEnvia
   );
 }
 
-function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofone }: PropsEntrada) {
+function Entrada({ tv, ocupada, aoEnviar, claude, rascunho, microfone, ouvindo, ditado, aoMicrofone }: PropsEntrada) {
   const [texto, setTexto] = useState("");
   const [imagens, setImagens] = useState<string[]>([]);
   const [carregando, setCarregando] = useState(0);
   const [arrastando, setArrastando] = useState(false);
   const [aviso, setAviso] = useState("");
+  const [paraClaude, setParaClaude] = useState(false); // vale só para a próxima mensagem
   const mostrado = ouvindo ? ditado : texto;
   const caixa = useRef<HTMLTextAreaElement>(null);
   const seletor = useRef<HTMLInputElement>(null);
@@ -61,6 +67,13 @@ function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofon
     c.style.height = "auto";
     if (mostrado) c.style.height = c.scrollHeight + "px";
   }, [mostrado]);
+  useEffect(() => {
+    if (!rascunho) return;
+    setTexto(rascunho.texto);
+    const c = caixa.current!;
+    c.focus();
+    requestAnimationFrame(() => c.setSelectionRange(c.value.length, c.value.length));
+  }, [rascunho]);
   async function anexar(arquivos: File[]) {
     const fotos = arquivos.filter((f) => f.type.startsWith("image/") || /\.(heic|heif|avif|tiff?)$/i.test(f.name));
     if (!fotos.length) return false;
@@ -93,8 +106,8 @@ function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofon
   function enviar(e?: FormEvent) {
     e?.preventDefault();
     if (!pronto || ouvindo) return;
-    aoEnviar(texto, imagens);
-    setTexto(""); setImagens([]); setAviso("");
+    aoEnviar(texto, imagens, paraClaude);
+    setTexto(""); setImagens([]); setParaClaude(false); setAviso("");
   }
   function tecla(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); enviar(); }
@@ -127,11 +140,16 @@ function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofon
           </>
         )}
         <textarea ref={caixa} rows={1} value={mostrado} onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} onPaste={colar} readOnly={ouvindo}
-          placeholder={ouvindo ? "Ouvindo… pode falar" : imagens.length ? "Pergunte algo sobre a imagem" : "Como posso ajudar?"}
+          placeholder={ouvindo ? "Ouvindo… pode falar" : paraClaude ? "Pergunte ao Claude" : imagens.length ? "Pergunte algo sobre a imagem" : matchMedia("(max-width: 560px)").matches ? "Mensagem" : "Como posso ajudar?"}
           title="Enter envia · Shift+Enter quebra linha · Ctrl+V cola imagem" autoComplete="off" />
         <div className="entrada-barra">
           {ouvindo && <span className="ouvindo-rotulo"><i />Ouvindo</span>}
           <span className="espaco" />
+          {claude && (
+            <button type="button" className={`chamar-claude${paraClaude ? " ativo" : ""}`} aria-pressed={paraClaude} aria-label="Perguntar ao Claude"
+              title="Mandar só esta mensagem ao Claude (pela internet)"
+              onClick={(e) => { e.stopPropagation(); setParaClaude((v) => !v); caixa.current?.focus(); }}><i aria-hidden="true">C</i><span>Claude</span></button>
+          )}
           {microfone && (
             <button type="button" className={`microfone${ouvindo ? " ativo" : ""}`} onClick={(e) => { e.stopPropagation(); aoMicrofone(); }}
               aria-label={ouvindo ? "Parar de ouvir" : "Falar com a ASTRA"} aria-pressed={ouvindo}
@@ -139,6 +157,7 @@ function Entrada({ tv, ocupada, aoEnviar, microfone, ouvindo, ditado, aoMicrofon
           )}
           <button type="submit" className="enviar" aria-label="Enviar" disabled={!pronto}><IconeEnviar /></button>
         </div>
+        {paraClaude && <p className="aviso-anexo">Esta mensagem, o fim da conversa e os arquivos que você citar pelo nome completo vão para o Claude, na internet.</p>}
         {aviso && <p className="aviso-anexo">{aviso}</p>}
         {arrastando && <div className="solte-aqui">Solte a imagem aqui</div>}
       </form>

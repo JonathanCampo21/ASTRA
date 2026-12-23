@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import type { Modo } from "./tipos";
 import "./estilo.css";
+import "./nas.css";
 
 // index.html e tv.html usam o mesmo app; o modo vem do <body data-modo="...">
 const modo = (document.body.dataset.modo as Modo) || "normal";

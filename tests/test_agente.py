@@ -30,7 +30,7 @@ class LLMFalso:
 
 
 def test_laco_com_ferramenta(tmp_path, monkeypatch):
-    (tmp_path / "config.yaml").write_text("perfil: cpu\nconversa:\n  refletir_a_cada: 1\n", encoding="utf-8")
+    (tmp_path / "config.yaml").write_text("perfil: cpu\nconversa:\n  refletir_a_cada: 1\n  resposta_rapida: false\n", encoding="utf-8")
     cfg = Config.carregar(tmp_path / "config.yaml")
     a = Astra(cfg, log=lambda s: None)
     a.llm = LLMFalso()
@@ -44,3 +44,12 @@ def test_laco_com_ferramenta(tmp_path, monkeypatch):
     assert "curiosa" in a.llm.ultimas_msgs[0]["content"]  # tom adaptado ao humor
     assert any("astronomia" in f for f in a.persona.dados["usuario"]["fatos"])  # reflexão
     assert (tmp_path / "data" / "conversas").exists()
+
+
+def test_resposta_rapida_so_pula_a_leitura_quando_e_seguro():
+    from astra.humor import rapida
+    assert rapida("bom dia").intencao == "conversa"
+    assert rapida("procura o contrato do galpão").intencao == "pergunta_factual"  # não descarta o acervo
+    assert rapida("estou muito triste hoje") is None       # emoção: o modelo lê com cuidado
+    assert rapida("compare as duas propostas") is None     # assunto complexo: decide se precisa raciocinar
+    assert rapida("a" * 300) is None

@@ -22,7 +22,7 @@ export type Evento = (
   | { tipo: "corrigir"; pensamento?: string; texto?: string; origem?: string }
   | { tipo: "ferramenta"; nome: string; origem?: string }
   | { tipo: "texto"; texto: string; origem?: string }
-  | { tipo: "fim"; texto?: string; fontes?: Fonte[]; titulo?: string; origem?: string }
+  | { tipo: "fim"; texto?: string; fontes?: Fonte[]; titulo?: string; autor?: string; origem?: string }
   | { tipo: "erro"; erro: string; origem?: string }
   | { tipo: "nova"; origem?: string }
   | { tipo: "lembrete"; id: string; texto: string; quando: string; origem?: string }
@@ -46,6 +46,7 @@ export interface Mensagem {
   etiquetas: { texto: string; ferramenta?: boolean }[];
   pensamento: string;
   fontes: Fonte[];
+  autor?: string; // "claude" quando foi ele que respondeu
   digitando: boolean;
   erro: boolean;
 }
@@ -60,16 +61,23 @@ export interface Estado {
   acervo_pendentes: number;
   acervo_pasta: string;
   sincronizando: boolean;
+  claude: "" | "programa" | "api" | "desligado";
   aparelhos_conectados: number;
 }
 
-export interface ArquivoAcervo {
+export interface ArquivoNas {
+  nome: string;
   caminho: string;
   tamanho: number;
-  trechos: number;
-  indexado: boolean;
+  modificado: string;
+  tipo: "imagem" | "video" | "audio" | "pdf" | "planilha" | "compactado" | "documento";
+  /** lido: está na memória da ASTRA · pendente: vai ser lido · guardado: só armazenado */
+  leitura: "lido" | "pendente" | "guardado";
   aviso?: string;
 }
+export interface PastaNas { nome: string; caminho: string; itens: number }
+export interface ListaNas { pasta: string; pastas: PastaNas[]; arquivos: ArquivoNas[]; disco: { total: number; livre: number } }
+export interface ItemLixeira { id: string; nome: string; de: string; pasta: boolean; quando: string }
 
 /** Mensagem como o servidor guarda na conversa (/api/conversas/:id). */
-export interface MsgSalva { role: string; content: string; imagens?: string[] }
+export interface MsgSalva { role: string; content: string; imagens?: string[]; autor?: string }

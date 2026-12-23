@@ -3,8 +3,8 @@ import type { Evento, Mensagem } from "./tipos";
 
 export const FERRAMENTAS: Record<string, string> = {
   buscar_web: "pesquisando na internet", ler_pagina: "lendo uma página", aprender_sobre: "estudando o assunto",
-  consultar_memoria: "consultando a memória", buscar_acervo: "procurando no seu acervo",
-  listar_acervo: "olhando o acervo", guardar_no_acervo: "guardando no acervo", lembrar: "anotando sobre você",
+  consultar_memoria: "consultando a memória", buscar_acervo: "procurando na sua NAS",
+  listar_acervo: "olhando a NAS", guardar_no_acervo: "guardando na NAS", lembrar: "anotando sobre você",
   calcular: "calculando", clima: "vendo o clima", data_hora: "vendo a hora", ler_arquivo: "lendo um arquivo",
   escrever_arquivo: "salvando um arquivo", executar_python: "executando código",
   criar_lembrete: "criando o lembrete", listar_lembretes: "vendo seus lembretes", cancelar_lembrete: "cancelando o lembrete",
@@ -13,6 +13,7 @@ export const FERRAMENTAS: Record<string, string> = {
   midia: "controlando a música", bloquear_pc: "bloqueando o PC", noticias: "lendo as notícias",
   resumo_do_dia: "montando o resumo do dia", ler_imagem: "olhando a imagem", converter_imagem: "convertendo a imagem",
   notas_por_tag: "procurando a tag no Obsidian", notas_que_citam: "seguindo os links das notas",
+  procurar_arquivo: "procurando o arquivo", mover_arquivo: "organizando os arquivos", claude: "chamando o Claude",
 };
 
 let proximoId = 1;
@@ -41,7 +42,7 @@ function aplicar(m: Mensagem, ev: Evento): Mensagem {
     case "texto":
       return { ...m, texto: m.texto + ev.texto };
     case "fim": // humor e ferramentas só aparecem enquanto ela pensa
-      return { ...m, texto: ev.texto || m.texto || "_(sem resposta)_", fontes: ev.fontes || [], digitando: false, etiquetas: [] };
+      return { ...m, texto: ev.texto || m.texto || "_(sem resposta)_", fontes: ev.fontes || [], autor: ev.autor, digitando: false, etiquetas: [] };
     case "erro":
       return { ...m, texto: `**Não consegui responder.** ${ev.erro}`, digitando: false, erro: true, etiquetas: [] };
     default:

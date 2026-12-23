@@ -189,7 +189,8 @@ Abre `http://localhost:8800` no navegador. Lá você tem:
   modelo pensa) e as fontes clicáveis: as do acervo abrem o seu arquivo. Cada resposta tem
   **Copiar** e **Ouvir**.
 - **Voz**: lê as respostas em voz alta com a voz do próprio Windows (offline).
-- **Acervo**: arraste arquivos, veja o que está indexado, busque e apague.
+- **NAS**: envie, organize em pastas, baixe e apague arquivos de qualquer aparelho.
+- **Claude**: o botão na caixa de texto manda só aquela mensagem para o Claude.
 
 ### Mexendo na interface (React)
 
@@ -317,6 +318,26 @@ Ela indexa as notas `.md` junto com o acervo (`.\astra.bat servidor` sincroniza 
 
 **Sua cidade.** Para o clima e o resumo do dia: `local: cidade: "Curitiba, PR"` no `config.yaml`.
 
+## NAS: sua nuvem particular
+
+O botão **NAS** abre os arquivos guardados no PC, no computador, no celular ou na TV (fora de casa, pelo Tailscale).
+Guarda qualquer tipo de arquivo, com pastas, busca por nome e por assunto, download (pasta vira `.zip`), miniaturas e
+lixeira de 30 dias. O limite por arquivo é `nas.tamanho_max_gb`. Os arquivos ficam na pasta do acervo: o que a ASTRA
+souber ler entra na memória dela. Ela também organiza: *"acha a nota fiscal da geladeira"*, *"move para notas/2026"*.
+
+Isto guarda **uma** cópia, no disco do PC. Para o que não pode perder, mantenha também um backup em outro lugar.
+
+## Claude, quando você pedir
+
+Use o botão **Claude** da caixa de texto ou comece com o nome: *"Claude, revisa o contrato.pdf"*, *"pergunta pro Claude
+se compensa"*. Sem isso, nada sai do computador para ele. Vão para o Claude: a mensagem, as imagens dela, o fim
+desta conversa e os arquivos citados pelo nome completo (a resposta mostra quais foram). O que ela sabe sobre você e
+os outros arquivos não vão. Ele só responde: não mexe no computador.
+
+Precisa do [Claude Code](https://code.claude.com/docs) instalado e com login no PC da ASTRA, ou da API (paga por uso):
+`ant auth login   # ou defina ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`.
+As opções ficam em `claude:` no `config.yaml`.
+
 ## Acervo: seus documentos
 
 É o "servidor de informações" da ASTRA: uma pasta onde ficam os seus documentos.
@@ -381,6 +402,8 @@ astra/                código
   humor.py            leitura de humor/intenção
   ferramentas.py      ferramentas e sistema de plugins
   acervo.py           leitura e indexação dos seus documentos
+  nas.py              arquivos, pastas, lixeira e envio (NAS)
+  claude.py           pergunta ao Claude quando o usuário pede
   servidor.py         servidor web local (interface e API)
   web/                a interface visual (HTML, CSS e JavaScript, sem internet) e o modo TV
   rede.py             endereço na rede e QR code

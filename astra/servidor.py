@@ -14,6 +14,7 @@ import re
 import queue
 import secrets
 import threading
+import time
 from contextlib import asynccontextmanager
 from urllib.parse import unquote
 from pathlib import Path
@@ -26,6 +27,7 @@ from pydantic import BaseModel
 
 from astra import __version__
 from astra.acervo import PREFIXO
+from astra.nas import como_servir
 
 PASTA_WEB = Path(__file__).resolve().parent / "web"
 LOCAIS = {"127.0.0.1", "localhost", "::1"}
@@ -36,6 +38,7 @@ class Mensagem(BaseModel):
     mensagem: str = ""
     conversa: str | None = None  # id da conversa deste aparelho; sem ele, começa uma nova
     imagens: list[str] = []      # imagens coladas no chat (data URL ou base64)
+    claude: bool = False         # botão Claude: esta mensagem vai para o Claude
 
 
 MAX_IMAGENS = 4
@@ -82,6 +85,17 @@ class Titulo(BaseModel):
 
 class TextoFalado(BaseModel):
     texto: str
+
+
+class NovaPasta(BaseModel):
+    nome: str
+    dentro: str = ""
+
+
+class Mudanca(BaseModel):
+    caminho: str
+    pasta: str | None = None  # None = continua onde está; "" = pasta principal
+    nome: str | None = None
 
 
 class EscolhaVoz(BaseModel):
@@ -187,6 +201,7 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
     @asynccontextmanager
     async def ciclo(_app):
         threading.Thread(target=vigiar_lembretes, args=(astra, transmissao, parar_lembretes), daemon=True).start()
+        threading.Thread(target=astra.nas.esvaziar_lixeira, args=(astra.nas.dias_lixeira,), daemon=True).start()
         yield
         parar_lembretes.set()
 
@@ -236,16 +251,26 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
     def info():
         return {"nome": astra.cfg["nome"], "versao": __version__, "precisa_senha": bool(senha)}
 
+    contagem: dict[str, Any] = {"ate": 0.0, "lista": []}
+
+    def arquivos_do_acervo() -> list[dict]:
+        """A tela pede o estado o tempo todo: com milhares de arquivos, contar tudo toda vez pesa."""
+        if time.monotonic() > contagem["ate"]:
+            contagem["lista"] = astra.acervo.listar()
+            contagem["ate"] = time.monotonic() + (0 if len(contagem["lista"]) < 500 else 20)
+        return contagem["lista"]
+
     @app.get("/api/estado")
     def estado():
-        arquivos = astra.acervo.listar()
+        arquivos = arquivos_do_acervo()
         return {
             "nome": astra.cfg["nome"], "versao": __version__, "modelo": astra.llm.modelo,
             "memoria_trechos": astra.memoria.total(),
             "acervo_arquivos": len(arquivos), "acervo_trechos": astra.acervo.total_trechos(),
             "acervo_pendentes": sum(1 for a in arquivos if not a["indexado"]),
             "acervo_pasta": str(astra.acervo.pasta),
-            "sincronizando": estado_sync["rodando"], "ultima_sincronizacao": estado_sync["ultimo"],
+            "claude": astra.claude.caminho(),
+            "sincronizando": estado_sync["rodando"] or astra.nas.lendo, "ultima_sincronizacao": estado_sync["ultimo"],
             "plugins": astra.plugins, "fatos_usuario": len(astra.persona.dados["usuario"]["fatos"]),
             "ocupada": trava_conversa.locked(), "aparelhos_conectados": transmissao.conectados,
         }
@@ -391,11 +416,24 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
             fila.put(evento)
             transmissao.publicar({**evento, "origem": origem})
 
+        def pelo_claude() -> None:
+            """Não usa o modelo local: os outros aparelhos continuam conversando com a ASTRA enquanto isso."""
+            enviar({"tipo": "ferramenta", "nome": "claude", "argumentos": {}})
+            historico = (astra.conversas.obter(ident) or atual)["mensagens"]
+            r = astra.responder_com_claude(
+                texto or "O que tem nesta imagem?", historico_para_modelo(historico), imagens,
+                ao_escrever=lambda t: enviar({"tipo": "texto", "texto": t}))
+            salva = astra.conversas.acrescentar(ident, texto, r.texto, miniaturas, autor="claude") or atual
+            enviar({"tipo": "fim", "texto": r.texto, "ferramentas": r.ferramentas_usadas, "autor": "claude",
+                    "fontes": [_fonte(t) for t in r.fontes], "titulo": salva["titulo"]})
+
         def trabalhar() -> None:
             try:
+                transmissao.publicar({"tipo": "usuario", "texto": texto, "origem": origem, "aparelho": aparelho,
+                                      "conversa": ident, **({"imagens": miniaturas} if miniaturas else {})})
+                if m.claude or astra.quer_claude(texto):
+                    return pelo_claude()
                 with trava_conversa:
-                    transmissao.publicar({"tipo": "usuario", "texto": texto, "origem": origem, "aparelho": aparelho,
-                                          "conversa": ident, **({"imagens": miniaturas} if miniaturas else {})})
                     historico = (astra.conversas.obter(ident) or atual)["mensagens"]
                     contexto = ""
                     if imagens:
@@ -439,6 +477,90 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
         return StreamingResponse(fluxo(), media_type="application/x-ndjson",
                                  headers={**SEM_CACHE, "X-Accel-Buffering": "no"})
 
+    def entregar(p: Path, nome: str, baixar: bool = False, **extra) -> FileResponse:
+        tipo, modo = como_servir(nome)
+        return FileResponse(p, filename=nome, media_type=tipo, content_disposition_type="attachment" if baixar else modo,
+                            headers={"X-Content-Type-Options": "nosniff"}, **extra)
+
+    # ---------------- NAS: qualquer arquivo, com pastas e lixeira ----------------
+    def na_nas(acao, *args):
+        """Roda uma ação da NAS e traduz os erros para a tela."""
+        try:
+            return acao(*args)
+        except FileNotFoundError:
+            raise HTTPException(404, "Não encontrei esse item. Ele pode ter sido movido ou apagado.")
+        except PermissionError as e:
+            raise HTTPException(403, str(e) if not e.errno else "O arquivo está aberto em outro programa.")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except OSError as e:
+            raise HTTPException(409, f"O Windows não deixou concluir: {e.strerror or e}")
+
+    @app.get("/api/nas")
+    def nas_listar(pasta: str = ""):
+        return na_nas(astra.nas.listar, pasta)
+
+    @app.post("/api/nas")
+    def nas_enviar(pasta: str = "", arquivos: list[UploadFile] = File(...)):
+        salvos, erros = [], []
+        for up in arquivos:
+            try:
+                p = astra.nas.salvar(up.filename or "arquivo", up.file, pasta)
+                salvos.append(p.relative_to(astra.nas.raiz).as_posix())
+            except (ValueError, OSError) as e:
+                erros.append(f"{up.filename}: {e}")
+        contagem["ate"] = 0
+        return {"salvos": salvos, "erros": erros}
+
+    @app.post("/api/nas/pasta")
+    def nas_criar_pasta(n: NovaPasta):
+        return {"caminho": na_nas(astra.nas.criar_pasta, n.nome, n.dentro)}
+
+    @app.patch("/api/nas")
+    def nas_mover(mudanca: Mudanca):
+        return {"caminho": na_nas(astra.nas.mover, mudanca.caminho, mudanca.pasta, mudanca.nome)}
+
+    @app.delete("/api/nas")
+    def nas_apagar(caminho: str):
+        contagem["ate"] = 0
+        return {"id": na_nas(astra.nas.apagar, caminho)}
+
+    @app.get("/api/nas/procurar")
+    def nas_procurar(q: str):
+        return astra.nas.procurar(q)
+
+    @app.get("/api/nas/arquivo")
+    def nas_arquivo(caminho: str, baixar: bool = False):
+        p = na_nas(astra.nas.caminho, caminho)
+        if p.is_dir():
+            from starlette.background import BackgroundTask
+            zip_ = na_nas(astra.nas.compactar, caminho)
+            return entregar(zip_, f"{p.name if caminho else 'NAS'}.zip", True,
+                            background=BackgroundTask(zip_.unlink, missing_ok=True))
+        if not p.is_file():
+            raise HTTPException(404, "Não encontrei esse arquivo.")
+        return entregar(p, p.name, baixar)
+
+    @app.get("/api/nas/miniatura")
+    def nas_miniatura(caminho: str):
+        try:
+            arq = astra.nas.miniatura(caminho)
+        except Exception:  # imagem estragada ou formato estranho: a tela mostra o ícone
+            raise HTTPException(404, "sem miniatura")
+        return FileResponse(arq, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.get("/api/nas/lixeira")
+    def nas_lixeira():
+        return {"itens": astra.nas.lixeira(), "dias": astra.nas.dias_lixeira}
+
+    @app.post("/api/nas/lixeira/{ident}")
+    def nas_restaurar(ident: str):
+        return {"caminho": na_nas(astra.nas.restaurar, ident)}
+
+    @app.delete("/api/nas/lixeira")
+    def nas_esvaziar():
+        return {"apagados": na_nas(astra.nas.esvaziar_lixeira)}
+
     # ---------------- acervo ----------------
     @app.get("/api/acervo")
     def acervo_listar():
@@ -474,7 +596,7 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
             raise HTTPException(403, str(e))
         if not p.is_file():
             raise HTTPException(404, "arquivo não encontrado")
-        return FileResponse(p, filename=p.name, content_disposition_type="inline")
+        return entregar(p, p.name)
 
     @app.get("/api/acervo/buscar")
     def acervo_buscar(q: str, k: int = 8):
@@ -497,12 +619,21 @@ def criar_app(astra, host: str = "127.0.0.1", porta: int = 8800) -> FastAPI:
             except Exception as e:
                 estado_sync["ultimo"] = f"erro: {e}"
             finally:
+                contagem["ate"] = 0
                 estado_sync["rodando"] = False
 
         threading.Thread(target=rodar, daemon=True).start()
 
     app.state.iniciar_sincronizacao = iniciar_sincronizacao
     return app
+
+
+def aquecer(astra) -> None:
+    """Carrega o modelo assim que a ASTRA abre: a primeira resposta não espera por isso."""
+    try:
+        astra.llm.aquecer()
+    except Exception as e:  # Ollama ainda fechado ou modelo faltando: a conversa avisa se for o caso
+        astra.log(f"[dim]modelo ainda não carregado: {e}[/dim]")
 
 
 def ja_rodando(porta: int) -> bool:
@@ -535,6 +666,7 @@ def rodar(astra, host: str | None = None, porta: int | None = None, abrir: bool 
     app = criar_app(astra, host, porta)
     if astra.cfg["acervo"].get("sincronizar_ao_iniciar", True):
         app.state.iniciar_sincronizacao()
+    threading.Thread(target=aquecer, args=(astra,), daemon=True).start()
     astra.log(f"[bold magenta]{astra.cfg['nome']}[/bold magenta] no ar em [link={endereco}]{endereco}[/link]  "
               f"(Ctrl+C para desligar)")
     if host not in LOCAIS:

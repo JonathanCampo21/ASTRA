@@ -155,6 +155,26 @@ def guardar_no_acervo(ctx, titulo: str, conteudo: str) -> str:
     return f"Guardado no acervo: notas/{p.name}"
 
 
+@ferramenta("Acha arquivos da NAS (acervo) do usuário pelo NOME: fotos, vídeos, documentos, qualquer tipo.",
+            nome_do_arquivo="Parte do nome do arquivo ou da pasta")
+def procurar_arquivo(ctx, nome_do_arquivo: str) -> str:
+    achados = ctx.nas.procurar(nome_do_arquivo, 30)
+    if not achados:
+        return "Nenhum arquivo com esse nome."
+    return "\n".join(f"- {a['caminho']} ({a['tamanho'] // 1024 or 1} KB, {a['modificado'][:10]})" for a in achados)
+
+
+@ferramenta("Move ou renomeia um arquivo da NAS (acervo). Cria a pasta de destino se ela não existir.",
+            caminho="Caminho atual do arquivo, como aparece em procurar_arquivo",
+            pasta="Pasta de destino (ex.: 'contratos/2026'). Vazio = continua na mesma pasta",
+            novo_nome="Nome novo, se for renomear")
+def mover_arquivo(ctx, caminho: str, pasta: str = "", novo_nome: str = "") -> str:
+    try:
+        return f"Pronto, agora está em: {ctx.nas.mover(caminho, pasta or None, novo_nome or None)}"
+    except FileNotFoundError:
+        return f"Não encontrei {caminho}. Use procurar_arquivo para ver o caminho certo."
+
+
 @ferramenta("Converte uma imagem do acervo para outro formato (png, jpg, webp, pdf, bmp, tiff), por exemplo "
             "uma foto HEIC do iPhone para JPG. O arquivo convertido fica ao lado do original no acervo.",
             caminho="Caminho do arquivo no acervo (como aparece em listar_acervo)",

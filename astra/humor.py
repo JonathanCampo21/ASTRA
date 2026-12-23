@@ -79,9 +79,26 @@ def heuristica(texto: str) -> Leitura:
     return Leitura(humor, 0.5 if humor != "neutro" else 0.2, intencao, compl, bool(re.search(_ATUAL, t)))
 
 
-def analisar(llm: "LLM | None", texto: str) -> Leitura:
+_PAPO = r"^\W*(oi+|ol[áa]|e a[íi]|opa|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|vlw|blz|beleza|tchau|tudo bem|kk+|haha+)\b"
+TAMANHO_RAPIDO = 160
+
+
+def rapida(texto: str) -> Leitura | None:
+    """Mensagem curta, sem sinal de emoção nem de assunto complexo: dá para responder sem gastar uma
+    chamada do modelo só para classificar. Na dúvida devolve None, e o modelo faz a leitura completa."""
+    r = heuristica(texto)
+    if len(texto) > TAMANHO_RAPIDO or r.complexidade == "complexa" or r.humor in ("triste", "ansioso", "irritado", "cansado"):
+        return None
+    papo = re.search(_PAPO, texto.lower()) and len(texto) < 40
+    r.intencao = "conversa" if papo else "pergunta_factual"
+    return r
+
+
+def analisar(llm: "LLM | None", texto: str, rapido: bool = False) -> Leitura:
     if llm is None:
         return heuristica(texto)
+    if rapido and (r := rapida(texto)):
+        return r
     try:
         r = llm.json(
             "Você classifica a mensagem de um usuário: humor/emoção de quem escreve, intensidade (0 a 1), "

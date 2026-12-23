@@ -13,11 +13,13 @@ from astra import ferramentas as F
 from astra.acervo import Acervo
 from astra import humor
 from astra.coletor import Coletor, Documento, Registro
+from astra.claude import Claude, pediu_claude
 from astra.config import RAIZ, Config
 from astra.conversas import Conversas
 from astra.lembretes import Lembretes
 from astra.llm import LLM
 from astra.memoria import Memoria, Trecho, formatar_contexto
+from astra.nas import Nas
 from astra.persona import Persona
 from astra.visao import Visao
 
@@ -40,6 +42,10 @@ REGRAS = """Regras:
 - Nota no Obsidian: use `criar_nota` (ou `anexar_nota`). `guardar_no_acervo` é o acervo da ASTRA, NÃO o Obsidian.
 - Nunca diga que fez algo (salvou, criou, anotou, agendou, abriu, enviou) sem ter chamado a ferramenta
   e recebido a confirmação dela. Se a ferramenta devolver erro, conte o erro ao usuário.
+- O acervo também é a NAS do usuário: para achar um arquivo pelo nome use `procurar_arquivo`; para organizar,
+  `mover_arquivo`.
+- Você não chama o Claude sozinha. Se o usuário perguntar como usá-lo: botão Claude na caixa de texto, ou começar
+  a mensagem com "Claude,". Nunca diga que consultou o Claude.
 - Você roda no computador do usuário e pode controlá-lo (abrir programas e sites, música, volume) com as ferramentas.
 - Quando a mensagem trouxer "[Imagem enviada pelo usuário]", aquilo é a leitura da imagem feita pelo seu
   modelo de visão: responda como quem viu a imagem, sem citar esse rótulo.
@@ -90,7 +96,7 @@ class Astra:
         self.log = log
         c = self.cfg
         self.llm = LLM(c["ollama_host"], c.modelo_chat, c["modelo_embeddings"],
-                       c["temperatura"], c["contexto_tokens"])
+                       c["temperatura"], c["contexto_tokens"], c["conversa"]["manter_modelo"])
         dados = c.pasta_dados
         self.registro = Registro(dados / "registro.db")
         self.coletor = Coletor(c["coleta"], self.registro, dados / "bruto", log=log)
@@ -104,6 +110,8 @@ class Astra:
                              ac["tamanho_max_mb"], visao=self.visao)
         if self.visao:
             self.visao.ao_ficar_pronto.append(lambda: self.acervo.sincronizar(log=self.log))
+        self.nas = Nas(self.acervo, dados, c["nas"]["tamanho_max_gb"], c["nas"]["dias_lixeira"], log=log)
+        self.claude = Claude(c["claude"])
         self.lembretes = Lembretes(dados / "lembretes.json")
         self.conversas = Conversas(dados / "conversas" / "salvas")
         self.obsidian = self._abrir_obsidian()
@@ -201,6 +209,32 @@ class Astra:
                 partes.append(f"{rotulo}: erro ao ler a imagem ({e}). Explique isso ao usuário.")
         return "\n\n".join(partes)
 
+    # ---------------- Claude (só quando o usuário pede) ----------------
+    def quer_claude(self, texto: str) -> bool:
+        return self.claude.via != "desligado" and pediu_claude(texto)
+
+    def responder_com_claude(self, pergunta: str, historico: list[dict], imagens: list | None = None,
+                             ao_escrever: Callable[[str], None] | None = None,
+                             ao_enviar: Callable[[list[str]], None] | None = None) -> RespostaAstra:
+        """Manda ao Claude a pergunta, o fim desta conversa e só os arquivos citados pelo nome completo."""
+        from astra.visao import IMAGENS, LADO_MAX, abrir_imagem, codificar
+        fotos = [codificar(img, LADO_MAX) for img in imagens or []]
+        textos, fontes = [], []
+        for arq in self.nas.citados(pergunta):
+            rel = arq.relative_to(self.acervo.pasta).as_posix()
+            try:
+                if arq.suffix.lower() in IMAGENS:
+                    fotos.append(codificar(abrir_imagem(arq.read_bytes()), LADO_MAX))
+                else:
+                    textos.append({"nome": rel, "texto": self.acervo.ler(arq) or "(não consegui ler texto neste arquivo)"})
+            except Exception as e:
+                textos.append({"nome": rel, "texto": f"(erro ao ler o arquivo: {e})"})
+            fontes.append(Trecho("", f"acervo://{rel}", rel, "acervo", 0.0))
+        if ao_enviar:
+            ao_enviar([f.titulo for f in fontes])
+        texto = self.claude.perguntar(pergunta, historico, textos, fotos, ao_escrever)
+        return RespostaAstra(texto=texto, fontes=fontes, ferramentas_usadas=["claude"])
+
     def responder(self, pergunta: str, ao_escrever: Callable[[str], None] | None = None,
                   ao_pensar: Callable[[str], None] | None = None,
                   ao_usar_ferramenta: Callable[[str, dict], None] | None = None,
@@ -211,7 +245,8 @@ class Astra:
         sem ele, usa a conversa do terminal."""
         hist = self.historico if historico is None else historico
         conv = self.cfg["conversa"]
-        leitura = humor.analisar(self.llm if conv["analisar_humor"] else None, pergunta)
+        leitura = humor.analisar(self.llm if conv["analisar_humor"] else None, pergunta,
+                                 rapido=conv["resposta_rapida"])
         trechos = self.buscar_conhecimento(pergunta)
         if leitura.intencao in ("conversa", "desabafo", "opiniao"):  # papo: só entra o que for bem parecido
             trechos = [t for t in trechos if t.distancia <= DISTANCIA_PAPO]

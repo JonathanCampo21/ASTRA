@@ -42,6 +42,8 @@ conversa:
   refletir_a_cada: 8              # a cada N mensagens, anota o que aprendeu sobre você
   max_passos_ferramentas: 6
   historico_mensagens: 20         # quantas mensagens anteriores ela lembra na conversa
+  resposta_rapida: true           # mensagem curta e simples pula a leitura de humor (responde bem antes)
+  manter_modelo: 30m              # tempo que o modelo fica pronto na placa de vídeo. 5m libera a memória antes (jogos)
 
 # --- Onde você está ------------------------------------------
 local:
@@ -113,6 +115,24 @@ acervo:
   tamanho_max_mb: 30
   ler_imagens: true               # lê fotos, prints e PDFs escaneados (e imagens coladas no chat)
   modelo_visao: qwen2.5vl:7b      # baixado sozinho na primeira imagem (~6 GB); qwen2.5vl:3b é mais leve
+
+# --- NAS: a sua nuvem particular (usa a pasta do acervo) --------
+# Guarda qualquer tipo de arquivo. O que a ASTRA souber ler (até acervo.tamanho_max_mb) ela também lê.
+nas:
+  tamanho_max_gb: 10              # maior arquivo aceito
+  dias_lixeira: 30                # depois disso, o que foi apagado some de vez
+
+# --- Claude (internet, só quando você pede) ---------------------
+# Botão Claude na caixa de texto, ou comece a mensagem com "Claude,".
+# via: auto      -> usa o Claude Code instalado neste computador; sem ele, a API
+#      programa  -> só o Claude Code (com a sua conta do Claude)
+#      api       -> só a API (paga por uso; variável ANTHROPIC_API_KEY, nunca escreva a chave aqui)
+#      desligado -> nunca chama
+claude:
+  via: auto
+  modelo: ""                      # vazio = o Opus mais novo da sua conta
+  esforco: medium                 # low (mais rápido) | medium | high (pensa mais)
+  programa: ""                    # caminho do claude.exe, se ela não achar sozinha
 
 # --- Interface visual (python -m astra servidor) ---------------
 servidor:

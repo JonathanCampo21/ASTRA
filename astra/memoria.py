@@ -70,6 +70,18 @@ class Memoria:
         """Apaga todos os trechos de uma origem (para reindexar ou esquecer um documento)."""
         self.colecao.delete(where={"url": url})
 
+    def mover(self, url: str, nova: str, titulo: str) -> int:
+        """O documento mudou de lugar: reaproveita os vetores em vez de ler tudo de novo."""
+        r = self.colecao.get(where={"url": url}, include=["embeddings", "documents", "metadatas"])
+        if not r["ids"]:
+            return 0
+        metas = [{**m, "url": nova, "titulo": titulo[:300]} for m in r["metadatas"]]
+        ids = [f"{hash_texto(nova)}-{m['parte']}" for m in metas]
+        self.remover(nova)
+        self.colecao.upsert(ids=ids, embeddings=r["embeddings"], documents=r["documents"], metadatas=metas)
+        self.remover(url)
+        return len(ids)
+
     def total(self) -> int:
         return self.colecao.count()
 

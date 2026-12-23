@@ -9,8 +9,8 @@ import { ERROS_MICROFONE, notificar, ouvir, pedirNotificacoes, temMicrofone } fr
 import { Estrelas } from "./componentes/Estrelas";
 import { Topo } from "./componentes/Topo";
 import { Presenca } from "./componentes/Presenca";
-import { Conversa } from "./componentes/Conversa";
-import { PainelAcervo } from "./componentes/PainelAcervo";
+import { Conversa, type Rascunho } from "./componentes/Conversa";
+import { PainelNas } from "./componentes/PainelNas";
 import { PainelConversas } from "./componentes/PainelConversas";
 import { DialogoAparelhos, DialogoSenha } from "./componentes/Dialogos";
 import { Avisos } from "./componentes/Avisos";
@@ -42,6 +42,7 @@ export function App({ modo }: { modo: Modo }) {
     setConversaAtualEstado(id);
     if (id) localStorage.setItem(chaveConversa, id); else localStorage.removeItem(chaveConversa);
   }, [chaveConversa]);
+  const [rascunho, setRascunho] = useState<Rascunho | null>(null);
   const [aparelhosAberto, setAparelhosAberto] = useState(false);
   const [senhaAberta, setSenhaAberta] = useState(false);
   const [versaoSenha, setVersaoSenha] = useState(0);
@@ -75,6 +76,20 @@ export function App({ modo }: { modo: Modo }) {
   useEffect(() => { document.body.dataset.humor = humor; }, [humor]);
   useEffect(() => { document.body.classList.toggle("conversando", mensagens.length > 0); }, [mensagens.length]);
   useEffect(() => { document.body.classList.add("com-rede"); }, []);
+  useEffect(() => { document.body.classList.toggle("com-painel", !!painel); }, [painel]);
+  // no iPhone o teclado cobre a página em vez de encolher: a altura acompanha o que está visível
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const medir = () => {
+      if (v.scale > 1.01) return; // zoom com os dedos não muda o layout
+      document.documentElement.style.setProperty("--altura", `${Math.round(v.height)}px`);
+      if (v.offsetTop) scrollTo(0, 0);
+    };
+    medir();
+    v.addEventListener("resize", medir);
+    return () => v.removeEventListener("resize", medir);
+  }, []);
 
   // ---------------- senha: a API pede, esta tela mostra a caixa
   useEffect(() => {
@@ -191,7 +206,7 @@ export function App({ modo }: { modo: Modo }) {
 
   // ---------------- conversa desta aba
   const enviarRef = useRef<(t: string) => void>(() => {});
-  async function enviar(texto: string, digitado = false, imagens: string[] = []) {
+  async function enviar(texto: string, digitado = false, imagens: string[] = [], claude = false) {
     if (ocupada || (!texto.trim() && !imagens.length)) return;
     if (digitado) conversaPorVoz.current = false; // escreveu: sai do modo conversa
     setOcupada(true);
@@ -203,7 +218,7 @@ export function App({ modo }: { modo: Modo }) {
     let final: Fim = null;
     try {
       const r = await api("/api/conversa", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagem: texto, conversa: conversaRef.current, imagens }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagem: texto, conversa: conversaRef.current, imagens, claude }),
       });
       await lerLinhas(r, (ev) => { final = tratar(ev as Evento) || final; });
       const porVoz = conversaPorVoz.current;
@@ -222,7 +237,7 @@ export function App({ modo }: { modo: Modo }) {
 
   const historicoParaMensagens = (lista: MsgSalva[]) =>
     lista.filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => novaMensagem(m.role === "user" ? "usuario" : "astra", m.content, m.imagens?.length ? { imagens: m.imagens } : {}));
+      .map((m) => novaMensagem(m.role === "user" ? "usuario" : "astra", m.content, { imagens: m.imagens, autor: m.autor }));
 
   function novaConversa() {
     if (ocupada) return;
@@ -343,13 +358,15 @@ export function App({ modo }: { modo: Modo }) {
       <main className="palco">
         <Presenca rede={rede} leve={tv} texto={visual.texto} />
         <Conversa tv={tv} nome={status?.nome || "ASTRA"} mensagens={mensagens} ocupada={ocupada}
-          aoEnviar={(t, imgs) => enviar(t, true, imgs)} aoOuvir={(t) => { calar(); falarResposta(t); }}
+          claude={!tv && !!status && status.claude !== "desligado"} rascunho={rascunho}
+          aoEnviar={(t, imgs, claude) => enviar(t, true, imgs, claude)} aoOuvir={(t) => { calar(); falarResposta(t); }}
           microfone={temMicrofone && !tv} ouvindo={ouvindo} ditado={ditado} aoMicrofone={alternarMicrofone} />
       </main>
       {painel === "conversas" && <PainelConversas atual={conversaAtual} versao={versaoConversas} aoAbrir={abrirConversa}
         aoNova={novaConversa} aoFechar={() => setPainel("")}
         aoApagou={(id) => { if (id === conversaRef.current) novaConversa(); }} />}
-      {acervoAberto && <PainelAcervo status={status} aoFechar={() => setAcervoAberto(false)} atualizarStatus={atualizarStatus} />}
+      {acervoAberto && <PainelNas status={status} aoFechar={() => setAcervoAberto(false)} atualizarStatus={atualizarStatus}
+        aoPerguntar={(nome) => { if (matchMedia("(max-width: 1179px)").matches) setPainel(""); setRascunho({ texto: `Sobre o arquivo ${nome}: ` }); }} />}
       {!tv && <DialogoAparelhos aberto={aparelhosAberto} aoFechar={() => setAparelhosAberto(false)} />}
       <DialogoSenha aberto={senhaAberta} tv={tv} aoEntrar={entrarComSenha} />
       <Avisos avisos={avisos} aoFechar={(id) => setAvisos((a) => a.filter((x) => x.id !== id))} />

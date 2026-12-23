@@ -63,7 +63,7 @@ def test_pagina_e_estado(tmp_path):
 
 
 def test_conversa_em_streaming_usa_acervo(tmp_path):
-    a, c = montar(tmp_path)
+    a, c = montar(tmp_path, "conversa:\n  resposta_rapida: false\n")  # com a leitura de humor pelo modelo
     up = c.post("/api/acervo", files=[("arquivos", ("contrato galpão.md", "Contrato do galpão: aluguel de 5 mil por mês. " * 5))])
     assert up.json() == {"salvos": ["contrato galpão.md"], "erros": []}
 

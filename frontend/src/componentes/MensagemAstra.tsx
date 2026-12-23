@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import type { Fonte, Mensagem } from "../tipos";
 import { limpar, markdown } from "../markdown";
 import { linkArquivo } from "../api";
@@ -14,7 +14,7 @@ interface Props {
 }
 
 /** Uma resposta da ASTRA: texto formatado, raciocínio (se houver), fontes e ações. */
-export function MensagemAstra({ msg, tv, aoOuvir }: Props) {
+function Resposta({ msg, tv, aoOuvir }: Props) {
   const corpo = useRef<HTMLDivElement>(null);
   const html = useMemo(() => markdown(msg.texto), [msg.texto]);
   const [copiado, setCopiado] = useState(false);
@@ -28,6 +28,7 @@ export function MensagemAstra({ msg, tv, aoOuvir }: Props) {
   const classes = ["msg", "astra", msg.digitando && "digitando", msg.erro && "erro"].filter(Boolean).join(" ");
   return (
     <div className={classes}>
+      {msg.autor === "claude" && <span className="autor">Claude</span>}
       {msg.etiquetas.length > 0 && (
         <div className="etiquetas">
           {msg.etiquetas.map((e, i) => <span key={i} className={`etiqueta ${e.ferramenta ? "ferramenta" : ""}`}>{e.texto}</span>)}
@@ -42,10 +43,11 @@ export function MensagemAstra({ msg, tv, aoOuvir }: Props) {
       <div className="corpo" ref={corpo} dangerouslySetInnerHTML={{ __html: html }} />
       {msg.fontes.length > 0 && (
         <div className="fontes">
+          {msg.autor === "claude" && <p className="enviados">Arquivos enviados ao Claude</p>}
           <ol>
             {msg.fontes.map((f, i) => (
               <li key={i}>
-                <span className={`tipo ${f.tipo || ""}`}>{f.tipo === "obsidian" ? "nota" : f.tipo || (f.acervo ? "acervo" : "web")}</span>
+                <span className={`tipo ${f.tipo || ""}`}>{f.tipo === "obsidian" ? "nota" : f.acervo ? "arquivo" : f.tipo || "web"}</span>
                 <a href={hrefDaFonte(f)} target="_blank" rel="noopener">{f.titulo || f.url}</a>
               </li>
             ))}
@@ -61,3 +63,6 @@ export function MensagemAstra({ msg, tv, aoOuvir }: Props) {
     </div>
   );
 }
+
+/** Só redesenha quando a própria mensagem muda: em conversa longa, cada palavra nova mexe numa resposta só. */
+export const MensagemAstra = memo(Resposta, (a, b) => a.msg === b.msg && a.tv === b.tv);

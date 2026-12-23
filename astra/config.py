@@ -32,6 +32,8 @@ PADROES: dict[str, Any] = {
         "refletir_a_cada": 8,
         "max_passos_ferramentas": 6,
         "historico_mensagens": 20,
+        "resposta_rapida": True,      # mensagem simples não passa pela leitura de humor do modelo
+        "manter_modelo": "30m",       # quanto tempo o modelo fica carregado depois da última pergunta
     },
     "local": {"cidade": ""},  # cidade padrão para a ferramenta de clima
     "obsidian": {"vault": "", "pasta": "ASTRA", "nota_diaria": "Diário/{data}.md"},
@@ -67,6 +69,10 @@ PADROES: dict[str, Any] = {
         "ler_imagens": True,
         "modelo_visao": "qwen2.5vl:7b",
     },
+    # NAS: guarda qualquer arquivo na pasta do acervo (o limite do acervo vale só para o que ela lê)
+    "nas": {"tamanho_max_gb": 10, "dias_lixeira": 30},
+    # Claude (internet): só quando o usuário pede. via: auto | programa (Claude Code) | api | desligado
+    "claude": {"via": "auto", "modelo": "", "esforco": "medium", "programa": ""},
     "servidor": {"host": "127.0.0.1", "porta": 8800, "senha": "", "abrir_navegador": True},
     "finetune": {
         "pares_por_trecho": 2,

@@ -73,13 +73,16 @@ class FiltroPensamento:
 
 
 class LLM:
+    manter: str | int = "30m"
+
     def __init__(self, host: str, modelo: str, modelo_embeddings: str,
-                 temperatura: float = 0.4, contexto: int = 8192):
+                 temperatura: float = 0.4, contexto: int = 8192, manter: str | int = "30m"):
         import ollama
 
         self.cliente = ollama.Client(host=host)
         self.modelo = modelo
         self.modelo_embeddings = modelo_embeddings
+        self.manter = manter  # tempo que o modelo fica na memória depois de responder (abrir de novo demora)
         self.opcoes = {"temperature": temperatura, "num_ctx": contexto}
         # vira True quando o modelo pensa mesmo sem pedir: aí pedimos "think" sempre,
         # para o Ollama separar o raciocínio da resposta direito
@@ -107,13 +110,19 @@ class LLM:
                 progresso(status)
                 ultimo = status
 
+    def aquecer(self) -> None:
+        """Deixa o modelo carregado antes da primeira pergunta (mensagens vazias só carregam)."""
+        self.cliente.chat(model=self.modelo, messages=[], options=self.opcoes, keep_alive=self.manter)
+        self.embeddings(["oi"])
+
     # ---------- embeddings ----------
     def embeddings(self, textos: list[str]) -> list[list[float]]:
         if not textos:
             return []
         saida: list[list[float]] = []
         for i in range(0, len(textos), 32):
-            r = self.cliente.embed(model=self.modelo_embeddings, input=textos[i:i + 32])
+            r = self.cliente.embed(model=self.modelo_embeddings, input=textos[i:i + 32],
+                                   keep_alive=self.manter)
             saida.extend(r.embeddings)
         return saida
 
@@ -125,7 +134,7 @@ class LLM:
         """Envia mensagens ao modelo em streaming. Retorna texto, raciocínio e chamadas de ferramenta."""
         resp = Resposta()
         kwargs: dict[str, Any] = dict(model=self.modelo, messages=mensagens,
-                                      options=self.opcoes, stream=True)
+                                      options=self.opcoes, stream=True, keep_alive=self.manter)
         if ferramentas:
             kwargs["tools"] = ferramentas
         if pensar is not None:
@@ -187,6 +196,7 @@ class LLM:
             format=esquema or "json",
             options={**self.opcoes, "temperature": temperatura},
             think=False,
+            keep_alive=self.manter,
         )
         try:
             r = self.cliente.chat(**kwargs)

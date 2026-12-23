@@ -66,8 +66,9 @@ class Conversas:
         return sorted(lista, key=lambda c: c["atualizada"], reverse=True)
 
     def acrescentar(self, ident: str, pergunta: str, resposta: str, imagens: list[str] | None = None,
-                    contexto: str = "") -> dict | None:
-        """`imagens`: miniaturas (data URL) para mostrar na conversa; `contexto`: o que a ASTRA leu nelas."""
+                    contexto: str = "", autor: str = "") -> dict | None:
+        """`imagens`: miniaturas (data URL) para mostrar na conversa; `contexto`: o que a ASTRA leu nelas;
+        `autor`: quem respondeu, quando não foi a ASTRA ("claude")."""
         with self._trava:
             c = self.obter(ident)
             if not c:
@@ -79,7 +80,7 @@ class Conversas:
                 usuario["imagens"] = imagens
             if contexto:
                 usuario["contexto"] = contexto
-            c["mensagens"] += [usuario, {"role": "assistant", "content": resposta}]
+            c["mensagens"] += [usuario, {"role": "assistant", "content": resposta, **({"autor": autor} if autor else {})}]
             c["atualizada"] = _agora()
             self._salvar(c)
             return c
